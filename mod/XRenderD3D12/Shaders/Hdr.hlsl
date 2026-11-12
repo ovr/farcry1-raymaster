@@ -71,7 +71,10 @@
 //	                  tex5 the depth buffer, mParams0[0] x the volume's near
 //	                  depth, y 1 / log2(far / near), z half a slice, w the
 //	                  projection's m22, mParams0[1].x its m32, y 1: the
-//	                  light scattered alone (d3d12_VolumetricLight 2)
+//	                  light scattered alone (d3d12_VolumetricLight 2); with
+//	                  HDR_VOLUMETRIC_COVER the light scattered times the share of
+//	                  the scene tex6 (as it was before the blended draws by the
+//	                  camera) they left, per channel, at most 1
 //	  HDR_SCENE_LIGHT tex0 the scene: its light (with HDR_VOLUMETRIC through
 //	                  the volumetric light, as HDR_RESOLVE's), not exposed,
 //	                  for an upscaler (d3d12_UpscaleHdr, Upscale.cpp), which
@@ -355,6 +358,13 @@ float3 Volumetric(float2 vPixel, float3 vLight)
   // A froxel's integrated light is at its far end: half a slice after its centre.
   float w = saturate(log2(max(d, 1e-3) / p.x) * p.y) - p.z;
   float4 v = g_Volumes[g_Draw.nTex4].SampleLevel(g_SamplerLinearClamp, float3(vPixel * g_DrawExt.vParams0.xy, w), 0);
+  // A blended draw by the camera (a cut scene's fade to black carried before it) lies in front of the air: the light the
+  // air scatters behind it shows as much as the draw left of the scene behind (exactly 1 - alpha for a black one).
+  if (HasFlag(HDR_VOLUMETRIC_COVER))
+  {
+    const float3 vBefore = Decode(g_Textures[g_Draw.nTex6].Load(int3(vPixel, 0)).rgb);
+    v.rgb *= saturate((vLight + 1e-6) / (vBefore + 1e-6));
+  }
   return g_DrawExt.mParams0[1].y > 0 ? v.rgb : vLight * v.a + v.rgb;
 }
 

@@ -35,6 +35,11 @@
 //	all the froxels. The shafts of light are where the sun's light gets
 //	through the leaves and the beams of a building's windows; beyond the
 //	cascades the sun reaches everywhere.
+//	The blended draws do not write the depth, so the resolve lays the light
+//	scattered behind them over them. Those by the camera (a cut scene's fade
+//	to black carried before it, d3d12_VolumetricLightCover) cover it: the
+//	scene is copied before the first of them (CopyVolumetricCover), and the
+//	resolve takes as much of the light scattered as they left of the scene.
 //	None in heat vision or under water, and indoors where
 //	the outdoor lights do not reach (the camera's vis area; it fades out and
 //	in over FADE_TIME); off, nothing of it runs and the frame is the same as
@@ -85,6 +90,9 @@ constexpr DXGI_FORMAT VOLUME_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr DXGI_FORMAT SUN_STATES_FORMAT = DXGI_FORMAT_R8_SNORM;
 //! The part of a froxel that comes from the frame before.
 constexpr float HISTORY_WEIGHT = 0.9f;
+//! d3d12_VolumetricLightCover: a blended item nearer than this (m) covers the light scattered behind it. The air in front
+//! of it scatters next to nothing; a cut scene's fade carries its black gradient a metre or two before the camera.
+constexpr float VOLUME_COVER_DISTANCE = 2.0f;
 //! The seconds the volumetric light takes to fade out indoors and in outside.
 constexpr float FADE_TIME = 0.5f;
 //! The part of the light from all round the air scatters where the sun is hidden.
@@ -400,7 +408,44 @@ bool CD3D12Renderer::SetVolumetricConstants(SDrawConstants &dc) const
   dc.nTex5 = (uint32)m_Volumetric.nDepthSRV;
   Set4(&dc.mParams0[0], m_Volumetric.fNear, 1 / log2f(m_Volumetric.fFar / m_Volumetric.fNear), 0.5f / VOLUME_SLICES, m_Volumetric.fM22);
   Set4(&dc.mParams0[4], m_Volumetric.fM32, CV_d3d12_VolumetricLight == 2 ? 1.0f : 0.0f, 0, 0);
+  if (m_Volumetric.nCoverFrame == m_nFrames && m_Volumetric.nCoverSRV >= 0 && CV_d3d12_VolumetricLightCover > 0)
+  {
+    dc.nFlags |= HDR_VOLUMETRIC_COVER;
+    dc.nTex6 = (uint32)m_Volumetric.nCoverSRV;
+  }
   return true;
+}
+
+void CD3D12Renderer::CopyVolumetricCover(const SRenderItem &it)
+{
+  // The main view's scene alone, while the volumetric light runs (it ran the frame before: it is made after the lists).
+  if (CV_d3d12_VolumetricLightCover <= 0 || !CV_d3d12_VolumetricLight || m_Volumetric.nCoverFrame == m_nFrames ||
+      m_Volumetric.nFrame != m_nFrames - 1 || std::min(it.fDistance, it.fObjectDistance) >= VOLUME_COVER_DISTANCE || !m_bHdrScene ||
+      !(m_nSceneFlags & SHDF_ALLOWHDR) || m_nRecurseLevel > 1 || m_bReflectionPass || m_bSpritePass || m_bShadowMapPass ||
+      m_bEnvCubePass || m_bCascadePass || m_bHeatVision || !m_pDevice || !m_pDescriptors)
+    return;
+  const int w = m_pDevice->GetMainWidth(), h = m_pDevice->GetMainHeight();
+  const DXGI_FORMAT Format = m_pDevice->GetMainColorFormat();
+  SVolumetricState &v = m_Volumetric;
+  if (!v.pCover || w != v.nCoverWidth || h != v.nCoverHeight || Format != v.CoverFormat)
+  {
+    if (v.nCoverSRV >= 0)
+      m_pDescriptors->FreeSRV(v.nCoverSRV);
+    v.nCoverSRV = -1;
+    m_pDevice->DeferredRelease(v.pCover);
+    if (!m_pDevice->CreateTargetCopies(v.pCover, nullptr) || (v.nCoverSRV = m_pDescriptors->AllocSRV(v.pCover.Get(), nullptr)) < 0)
+    {
+      m_pDevice->DeferredRelease(v.pCover);
+      return;
+    }
+    v.nCoverWidth = w;
+    v.nCoverHeight = h;
+    v.CoverFormat = Format;
+  }
+  m_pDevice->CopyTargets(v.pCover.Get(), nullptr);
+  v.nCoverFrame = m_nFrames;
+  if (m_pFrameDump)
+    fprintf(m_pFrameDump.get(), "    the volumetric light covered by the blended draws from here on (d3d12_VolumetricLightCover): the scene copied\n");
 }
 
 void CD3D12Renderer::SetVolumetricDepthRead(bool bRead)
@@ -489,6 +534,10 @@ void CD3D12Renderer::ReleaseVolumetricLight()
       m_pDescriptors->FreeSRV(m_Volumetric.nSunStatesSRV);
     if (m_Volumetric.nSunTable >= 0)
       m_pDescriptors->FreeRange(m_Volumetric.nSunTable, CD3D12Compute::COMPUTE_UAVS);
+    if (m_Volumetric.nCoverSRV >= 0)
+      m_pDescriptors->FreeSRV(m_Volumetric.nCoverSRV);
   }
+  if (m_pDevice)
+    m_pDevice->DeferredRelease(m_Volumetric.pCover);
   m_Volumetric = SVolumetricState();
 }

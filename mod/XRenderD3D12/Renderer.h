@@ -1863,6 +1863,11 @@ public:
     int nSunStatesSRV = -1;                 //!< its Texture3D SRV (copied into the injection's table)
     int nSunTable = -1;                     //!< its kernel's UAV table (COMPUTE_UAVS: u0 the states)
     bool bRays = false;                     //!< the update of nFrame had the sun by rays
+    CD3D12Resource pCover;                  //!< d3d12_VolumetricLightCover: the main view's colour before its blended draws by the camera
+    int nCoverSRV = -1;
+    int nCoverWidth = 0, nCoverHeight = 0;
+    DXGI_FORMAT CoverFormat = DXGI_FORMAT_UNKNOWN;
+    int nCoverFrame = -1;                   //!< m_nFrames of the last copy into pCover
   };
 
   //! Before the HDR resolve of the main view (EndMainScene, or with an upscaler UpscaleScene after
@@ -1890,6 +1895,9 @@ public:
   //! The sun's states at the froxels' points of this frame by rays (VolumetricRays.hlsl), the pass constants CB at b2.
   //! False: none (the scene for rays not built this frame).
   bool DispatchVolumetricSun(D3D12_GPU_VIRTUAL_ADDRESS CB, UINT nGroupsX, UINT nGroupsY);
+  //! d3d12_VolumetricLightCover: the main view's blended item it is about to draw lies by the camera (VOLUME_COVER_DISTANCE):
+  //! the scene before the first of them copied once a frame, which the resolve compares with the scene after them.
+  void CopyVolumetricCover(const SRenderItem &it);
   void ReleaseVolumetricLight();
 
   SVolumetricState m_Volumetric;
@@ -2357,6 +2365,7 @@ public:
   int CV_d3d12_BeachResearch = 1;           //!< 1: the beach of TerrainWaterBeachResearch drawn as the original's (0: not drawn, the frames before)
   int CV_d3d12_WaterVolumeColor = 1;        //!< 1: a WaterVolume material's water the scene behind times its diffuse colour, as the original's (0: the frames before)
   int CV_d3d12_BlendSortObject = 1;         //!< 1: the blended list far to near by the objects' origins, as the original (0: by each part's centre, the frames before)
+  int CV_d3d12_VolumetricLightCover = 1;    //!< 1: the blended draws by the camera cover the volumetric light behind them (Volumetric.cpp; 0: the frames before)
   int CV_d3d12_FogVolumeDepth = 0;          //!< 1: the floor seen through a water volume's surface in at least the fog of its depth there (FogVolume.h; 0: the original's look)
   int CV_d3d12_UnderwaterBodies = 1;        //!< 1: the characters under the ocean (the fish) drawn last without the depth: the water looks past them (UnderwaterBody.h; 0: the frames before)
   int CV_d3d12_SpriteSort = 1;              //!< 1: the particles drawn back to front by their distance (SpriteOrder.h; 0: in the engine's order, the frames before)
