@@ -430,6 +430,8 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
       GpuSection(it.eDrawClass == eDC_Water || it.eDrawClass == eDC_WaterBeach ? "water" : "blended");
     if (m_pFrameDump)
       DumpItem(i, it, eList);
+    if (eList == eRL_Blended && it.eDrawClass != eDC_Water && it.eDrawClass != eDC_WaterBeach)
+      CopyVolumetricCover(it);
     m_fDrawHeat = m_bHeatPass ? ItemHeat(it) : 0;
     switch (it.pRE->m_Type)
     {

@@ -1072,6 +1072,8 @@ system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
   and out, as the air indoors without the rays), and the planes that stood for its shafts of
   sunlight (`TemplMuzzleFlash_Auto`) are not drawn while the update of the frame before had the
   rays (`HasVolumetricShafts`; the frame dump says `shafts of sunlight's plane (...) not drawn`).
+  Training's first cut scene has no sun either (the cave): with the path tracer its air takes the
+  3D engine's sun as a beam through the hole in the cave's roof.
   2 shows the states in colours (with `d3d12_VolumetricLight 2`: red the sun reaches the air, green
   a shadow, blue not air). 0: the cascades, none indoors, the planes drawn (the frames before). The
   frame dump's line `volumetric light's sun: by rays|by the cascades, direction, colour, ...`, the
@@ -2720,6 +2722,20 @@ and lists theirs (`NamesObjects`).
   (the ruin's origin 2.94 m). An object's own parts keep their order by their centres, each part's
   passes together (the grass clumps' blades); the particles and sprites, whose objects stand at the
   world's origin, keep their own distance. Test: `render_tests` suite `blendsort`.
+- The blended draws within 2 m of the camera cover the volumetric light behind them
+  (`d3d12_VolumetricLightCover 1`; step 423). The blended draws write no depth, so the resolve took
+  the light scattered up to the surface behind them and laid it over them. In that cut scene with
+  the path tracer, the beam through the cave's roof (the 3D engine's sun by rays) stayed a bright
+  block at the frame's left edge over the black gradient through the whole fade to black, where the
+  original's frame is black. Now the scene is copied before the first blended draw that near
+  (`CopyVolumetricCover`; the frame dump says `the volumetric light covered by the blended draws
+  from here on`). The resolve (`Hdr.hlsl`'s `HDR_VOLUMETRIC_COVER`, with or without an upscaler)
+  takes, per channel, as much of the light scattered as those draws left of the scene: 1 - alpha
+  under a black one. The air in front of them, under 2 m, scatters next to nothing. The copy is
+  made only while the volumetric light runs and such a draw comes; other frames are unchanged. 0:
+  the light scattered over them (the frames before). At frame 470 the left edge's mean is 0.18
+  against 1.34 (1920 x 1080); before the fade (frames 300 and 400), the frames stay within the
+  spread of the path tracer's own runs. Test: `render_tests` suite `volcover`.
 
 ## Vegetation sprites and terrain detail
 
