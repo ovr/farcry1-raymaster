@@ -174,11 +174,13 @@ else()
         "XRenderD3D12 is built without AMD FidelityFX Denoiser.")
 endif()
 
-# AMD D3D12 Memory Allocator (MIT, a git submodule at its tag), required: the renderer's GPU memory.
-# Built from its one source here rather than by its own CMake.
+# AMD D3D12 Memory Allocator (MIT, a git submodule at its tag): the renderer's GPU memory, built from its
+# one source. Without it the renderer and its tests are left out, the rest of the x64 build stays.
 set(XRENDERD3D12_D3D12MA_DIR "${CMAKE_SOURCE_DIR}/third_party/d3d12-memory-allocator")
 if(NOT EXISTS "${XRENDERD3D12_D3D12MA_DIR}/include/D3D12MemAlloc.h")
-    message(FATAL_ERROR "third_party/d3d12-memory-allocator is empty: run git submodule update --init.")
+    message(WARNING "third_party/d3d12-memory-allocator is empty (git submodule update --init): "
+        "XRenderD3D12 is not built.")
+    return()
 endif()
 add_library(D3D12MA STATIC "${XRENDERD3D12_D3D12MA_DIR}/src/D3D12MemAlloc.cpp" "${XRENDERD3D12_D3D12MA_DIR}/include/D3D12MemAlloc.h")
 set_target_properties(D3D12MA PROPERTIES FOLDER "Third Party" MSVC_RUNTIME_LIBRARY "MultiThreaded")

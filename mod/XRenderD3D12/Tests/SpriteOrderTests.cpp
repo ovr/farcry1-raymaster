@@ -8,12 +8,15 @@
 //	the centre of each one's vertices, those at the same distance as the
 //	engine gave them; off, as the engine gave them. The case of Volcano's
 //	lava: smoke and heat haze of two emitters given one emitter after the
-//	other come out one after the other by their distance.
+//	other come out one after the other by their distance. The blended
+//	parts' distance (BlendOrder.h): their object's origin only where it
+//	lies by their geometry.
 //
 //////////////////////////////////////////////////////////////////////
 
 #include "TestFramework.h"
 #include "SpriteOrder.h"
+#include "BlendOrder.h"
 
 #include <cmath>
 #include <vector>
@@ -58,4 +61,30 @@ XR_TEST(SpriteOrder_BackToFront)
   // None.
   SpriteOrder::BackToFront({}, true, Order);
   CHECK(Order.empty());
+}
+
+// Why: a blended part sorted by its object's origin (d3d12_BlendSortObject) took a world space part's (its object at the
+// level's origin, hundreds of metres away) for the farthest of all: a near decal drawn first, the smoke behind it over it.
+XR_TEST(BlendOrder_OriginByBox)
+{
+  // A model round its origin, one standing on it, one whose origin is a little off its box (a pivot by its foot).
+  const float Round[2][3] = { { -1, -1, -1 }, { 1, 1, 1 } }, Standing[2][3] = { { -2, -2, 0 }, { 2, 2, 5 } },
+              Beside[2][3] = { { 0.5f, -1, 0 }, { 2.5f, 1, 2 } };
+  CHECK(BlendOrder::OriginByBox(Round[0], Round[1]));
+  CHECK(BlendOrder::OriginByBox(Standing[0], Standing[1]));
+  CHECK(BlendOrder::OriginByBox(Beside[0], Beside[1]));
+  // World space geometry 800 m from the level's origin, a box of 4 m; and one 3 m away from it, half its diagonal 0.87 m.
+  const float World[2][3] = { { 798, 598, 18 }, { 802, 602, 22 } }, Near[2][3] = { { 3, 0, 0 }, { 4, 1, 1 } };
+  CHECK(!BlendOrder::OriginByBox(World[0], World[1]));
+  CHECK(!BlendOrder::OriginByBox(Near[0], Near[1]));
+  // A water volume's box, a point where its world space geometry starts (Training's cave pool, 1,163 m from the origin).
+  const float Pool[3] = { 459.37f, 1068.29f, 29.16f };
+  CHECK(!BlendOrder::OriginByBox(Pool, Pool));
+  // No box (a new leaf buffer's zeros, or min 1e6 and max -1e6): it may be world space, so not the origin.
+  const float None[3] = { 0, 0, 0 }, Unset[2][3] = { { 1e6f, 1e6f, 1e6f }, { -1e6f, -1e6f, -1e6f } };
+  CHECK(!BlendOrder::OriginByBox(None, None));
+  CHECK(!BlendOrder::OriginByBox(Unset[0], Unset[1]));
+  // A flat one (a quad: the fade's gradient) is a box.
+  const float Quad[2][3] = { { 0, -0.5f, -0.25f }, { 0, 0.5f, 0.25f } };
+  CHECK(BlendOrder::OriginByBox(Quad[0], Quad[1]));
 }

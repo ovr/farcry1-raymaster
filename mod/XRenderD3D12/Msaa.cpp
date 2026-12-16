@@ -214,12 +214,18 @@ void CD3D12Renderer::ResolveMsaaDepth()
   m_bMsaaDepthDirty = false;
 }
 
+void CD3D12Renderer::ResolveMsaaColor()
+{
+  if (m_pDevice && m_pDevice->IsInMsaa())
+    DrawMsaaResolve(false);
+}
+
 void CD3D12Renderer::EndMsaa()
 {
   if (!m_pDevice || !m_pDevice->IsInMsaa())
     return;
   GpuSection("msaa");
-  DrawMsaaResolve(false);
+  ResolveMsaaColor();
   ResolveMsaaDepth();
   m_pDevice->EndMsaa();
   if (!m_pDevice->IsInHdr())

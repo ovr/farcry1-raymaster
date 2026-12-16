@@ -1205,10 +1205,9 @@ float4 ShadeWater(SWaterOutput In)
     }
     else
     {
-      // The floor seen through the water has at least the fog of its depth under the surface (d3d12_FogVolumeDepth,
-      // vUnderColor): its own fog pass laid the gate's (FogVolumeGate), this adds the rest (FogVolume.h's ThroughWater).
-      // Its colour lit by the brightness behind (as the water's scatter, vParams3.w 1, but full from a tenth): the volume's
-      // colour as given glowed in a dark cave; the lit bunker pool keeps its murk.
+      // The floor seen through the water has at least the fog of its depth (d3d12_FogVolumeDepth): its fog pass laid the
+      // gate's (FogVolumeGate), this the rest (FogVolume.h's ThroughWater), lit by the brightness behind, full from a tenth
+      // (the volume's colour as given glowed in a dark cave; the lit bunker pool keeps its murk).
       const float fFogDensity = g_DrawExt.vUnderColor.w;
       if (fFogDensity > 0 && fDepthBelow > 0)
       {

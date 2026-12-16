@@ -3,11 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 //
 //	File: MemoryTests.cpp
-//	Description: The renderer's GPU memory (D3D12Memory.h): an allocator
-//	with the renderer's flags on the test device, CD3D12Resource's placed
-//	and committed resources, their ranges, their lifetime against the
-//	allocator's, the statistics the overlay and d3d12_MemoryDump read, the
-//	names of what is still held and the per frame churn.
+//	Description: The renderer's GPU memory (D3D12Memory.h) through an
+//	allocator with the renderer's flags on the test device: kinds,
+//	lifetimes, the overlay's and the dump's numbers, the churn a frame.
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -16,6 +14,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cctype>
+#include <memory>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -330,16 +329,72 @@ XR_TEST(Memory_Churn)
     {
       for (int i = 0; i < 1000; i++)
       {
-        Churn.Made(256);
+        Churn.Made(256 << 10);
         if (i % 2 == t % 2)
-          Churn.Freed(64);
+          Churn.Freed(64 << 10);
       }
     });
   for (std::thread &t : Threads)
     t.join();
   const CD3D12MemoryChurn::SCounts c = Churn.Take();
-  CHECK(c.nMade == 4000 && c.nMadeBytes == 4000ull * 256);
-  CHECK(c.nFreed == 2000 && c.nFreedBytes == 2000ull * 64);
+  CHECK(c.nMade == 4000 && c.nMadeBytes == (4000ull * 256) << 10);
+  CHECK(c.nFreed == 2000 && c.nFreedBytes == (2000ull * 64) << 10);
   const CD3D12MemoryChurn::SCounts Again = Churn.Take();
   CHECK(Again.nMade == 0 && Again.nFreed == 0 && Again.nMadeBytes == 0 && Again.nFreedBytes == 0);
+}
+
+// Why: the overlay counted a resource freed only through DeferredRelease, an alias freed with none made, and what a reset
+// or a replacement dropped (the staging blocks, the upload ring) not at all, so made and freed did not balance. A resource
+// counts when its memory goes, whatever drops it; an alias has none of its own.
+XR_TEST(Memory_ChurnLifetime)
+{
+  ComPtr<D3D12MA::Allocator> pAllocator = MakeAllocator();
+  const auto pChurn = std::make_shared<CD3D12MemoryChurn>();
+  const D3D12_RESOURCE_DESC Desc = TextureDesc(256, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+  CD3D12Resource Base = Make(pAllocator.Get(), D3D12_HEAP_TYPE_DEFAULT, Desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, ED3D12Memory::Aliased);
+  Base.CountIn(pChurn);
+  const uint64_t nBase = Base.GetBytes();
+  CD3D12Resource Alias;
+  CHECK(SUCCEEDED(CD3D12Resource::CreateAlias(Base, Desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, Alias)));
+  Alias.CountIn(pChurn);
+  CD3D12MemoryChurn::SCounts c = pChurn->Take();
+  CHECK(c.nMade == 1 && c.nMadeBytes == nBase && c.nFreed == 0);
+  // Moved, not freed; the alias goes with nothing counted.
+  CD3D12Resource Moved = std::move(Base);
+  Alias.Reset();
+  c = pChurn->Take();
+  CHECK(c.nMade == 0 && c.nFreed == 0);
+  // Replaced, and gone with its scope.
+  CD3D12Resource Buffer = Make(pAllocator.Get(), D3D12_HEAP_TYPE_DEFAULT, D3D12BufferDesc(4096), D3D12_RESOURCE_STATE_COMMON, ED3D12Memory::Placed);
+  Buffer.CountIn(pChurn);
+  Buffer = CD3D12Resource();
+  {
+    CD3D12Resource Scoped = Make(pAllocator.Get(), D3D12_HEAP_TYPE_UPLOAD, D3D12BufferDesc(4096), D3D12_RESOURCE_STATE_GENERIC_READ,
+                                 ED3D12Memory::Placed);
+    Scoped.CountIn(pChurn);
+  }
+  Moved.Reset();
+  c = pChurn->Take();
+  CHECK(c.nMade == 2 && c.nFreed == 3 && c.nFreedBytes == c.nMadeBytes + nBase);
+  // Its counters take what CrySystem's heap aligns to; the bytes are whole KB, the same made and freed.
+  static_assert(alignof(CD3D12MemoryChurn) <= 4);
+  CD3D12MemoryChurn Odd;
+  Odd.Made(1);
+  Odd.Made(5ull << 30);
+  Odd.Freed(1);
+  c = Odd.Take();
+  CHECK(c.nMade == 2 && c.nMadeBytes == (5ull << 30) + 1024 && c.nFreed == 1 && c.nFreedBytes == 1024);
+  c = Odd.Take();
+  CHECK(c.nMadeBytes == 0 && c.nFreedBytes == 0);
+  // The counter lives as long as a resource counted in it (one may outlive the device).
+  CD3D12Resource Late = Make(pAllocator.Get(), D3D12_HEAP_TYPE_DEFAULT, D3D12BufferDesc(4096), D3D12_RESOURCE_STATE_COMMON, ED3D12Memory::Placed);
+  std::weak_ptr<CD3D12MemoryChurn> pWeak;
+  {
+    const auto pOwner = std::make_shared<CD3D12MemoryChurn>();
+    pWeak = pOwner;
+    Late.CountIn(pOwner);
+  }
+  CHECK(!pWeak.expired());
+  Late.Reset();
+  CHECK(pWeak.expired());
 }

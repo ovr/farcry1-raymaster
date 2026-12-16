@@ -14,18 +14,17 @@
 //	GPU's frame; the time between frames, the CPU's wait for the GPU at
 //	the start of a frame and in Present; the draws, how many changed the
 //	pipeline state, the triangles. r_Stats 2 adds the memory: the process'
-//	video memory and the shared memory with their budgets, the GPU memory
-//	allocator's heaps and resources (D3D12Memory.h; d3d12_MemoryDump writes
-//	them all), the textures and buffers, the acceleration structures of the
-//	static geometry, the frame memory and the pipeline states made. The panel is below the text at the top left
-//	(the time demo's lines), or at the top.
+//	video and shared memory, the allocator's (D3D12Memory.h), the textures
+//	and buffers, the static geometry's acceleration structures, the frame
+//	memory, the pipeline states. The panel is below the text at the top
+//	left (the time demo's lines), or at the top.
 //
 //	r_DisplayInfo is drawn here too, at the top right in the same way, in
 //	place of the engine's own block: the console's variable stays 0 (the
 //	engine draws its block when it is not), its value is the renderer's
 //	(TakeDisplayInfo). The game's version and level, the view's camera,
-//	angles and distance, the video memory and its budget, the frame rate (half a second's, and of its
-//	slowest and fastest frames), the triangles and the lights of the frame,
+//	angles and distance, the video memory, the frame rate (half a second's,
+//	its slowest and fastest frames'), the frame's triangles and lights,
 //	the anti-aliasing, the upscaler and the 3D scene's size before and
 //	after it. d3d12_DisplayHDR's panel (HdrStats.cpp) is below it: the
 //	histogram of the scene's light (log2, before the exposure; the bars

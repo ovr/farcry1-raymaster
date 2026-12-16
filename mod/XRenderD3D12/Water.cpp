@@ -1104,8 +1104,9 @@ bool CD3D12Renderer::SetupWaterDraw(SPipelineKey &Key, SDrawConstants &dc, const
     Set4(dc.vColor, std::clamp(d.r, 0.0f, 1.0f), std::clamp(d.g, 0.0f, 1.0f), std::clamp(d.b, 0.0f, 1.0f), 1);
   }
   // d3d12_FogVolumeDepth: the fog volume the water fills lays the fog of the floor's depth under the surface over what is
-  // seen through it (Water.hlsl, vUnderColor: rgb its colour, w its density; FogVolume.h).
-  const int nWaterFog = bVolume && CV_d3d12_FogVolumeDepth > 0 ? m_pScene->WaterFogVolume(it) : 0;
+  // seen through it (Water.hlsl, vUnderColor: rgb its colour, w its density; FogVolume.h), as the rest of the fog passes'
+  // fog: none without them.
+  const int nWaterFog = bVolume && CV_d3d12_FogVolumeDepth > 0 && IsVolumetricFogOn() ? m_pScene->WaterFogVolume(it) : 0;
   const SFogVolume *pWaterFog = m_pScene->GetFogVolume(nWaterFog);
   if (bVolume)
     Set4(dc.vUnderColor, pWaterFog ? pWaterFog->Color.r : 0.0f, pWaterFog ? pWaterFog->Color.g : 0.0f,

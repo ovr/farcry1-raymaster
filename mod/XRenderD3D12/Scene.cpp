@@ -13,6 +13,7 @@
 #include "Scene.h"
 #include "FogVolume.h"
 #include "UnderwaterBody.h"
+#include "BlendOrder.h"
 #include "Texture.h"
 
 #include <ICryAnimation.h>
@@ -74,6 +75,23 @@ namespace
   bool IsWaterClass(EDrawClass eDC)
   {
     return eDC == eDC_Water || eDC == eDC_WaterBeach;
+  }
+
+  //! The object's origin lies by the part's vertices (BlendOrder.h; their box is the vertex container's).
+  bool OriginByGeometry(const SRenderItem &it)
+  {
+    if (it.pRE->m_Type != eDATA_OcLeaf)
+      return false;
+    // A character's are skinned in its object's space, their box never set.
+    if (it.pObj->m_pCharInstance)
+      return true;
+    const CREOcLeaf *pLeaf = static_cast<const CREOcLeaf *>(it.pRE);
+    if (!pLeaf->m_pBuffer)
+      return false;
+    const CLeafBuffer *pVC = pLeaf->m_pBuffer->GetVertexContainer();
+    const Vec3 &a = pVC->m_vBoxMin, &b = pVC->m_vBoxMax;
+    const float vMin[3] = { a.x, a.y, a.z }, vMax[3] = { b.x, b.y, b.z };
+    return BlendOrder::OriginByBox(vMin, vMax);
   }
 
   bool IsBlendedClass(EDrawClass eDC)
@@ -209,10 +227,9 @@ namespace
       // beach), then the rest far to near.
       if (IsWaterClass(it.eDrawClass))
         return (1ull << 61) | (nGroup << 32) | FarFirstBits(it.fDistance);
-      // Far to near by the object's origin, as the original: a part's own centre may come nearer than a smaller object
-      // inside its object (Training's first cut scene: the hanging moss of the ruin round the hole over the black
-      // gradient the camera carries down through it, the fade to black).
-      // An object's own parts keep their order by their centres, each part's passes together.
+      // Far to near by the object's origin, as the original: a part's centre may come nearer than a smaller object inside
+      // its object (Training's first cut scene: the ruin's moss over the gradient the camera carries for the fade). Its
+      // parts keep their order by their centres, each part's passes together.
       const float fDist = g_pRenderer && g_pRenderer->CV_d3d12_BlendSortObject > 0 ? it.fObjectDistance : it.fDistance;
       const uint64 nFarToNear = (FarFirstBits(fDist) << 29) | ((FarFirstBits(it.fDistance) >> 5) << 2) | PassOrder(it);
       const auto [fBottom, fTop] = ZRange(it);
@@ -593,8 +610,8 @@ int CScene::PrepareItems(SSceneSlot &Slot)
   {
     SRenderItem &it = Slot.Items[i];
     it.fDistance = sqrtf(std::max(0.0f, it.pRE->mfDistanceToCameraSquared(*it.pObj)));
-    // The particles' and the sprites' objects are at the world's origin: their own distance.
-    it.fObjectDistance = g_pRenderer && it.pRE->m_Type == eDATA_OcLeaf
+    // The particles' and the sprites' objects are at the world's origin, a world space part's at the level's: their own.
+    it.fObjectDistance = g_pRenderer && OriginByGeometry(it)
                            ? (it.pObj->GetTranslation() - g_pRenderer->m_Camera.GetPos()).GetLength()
                            : it.fDistance;
   }
@@ -1044,12 +1061,10 @@ int CScene::WaterFogVolume(const SRenderItem &Water) const
 {
   if (!Water.pRE || m_FogVolumes.empty())
     return 0;
-  Vec3 vMin, vMax;
-  // A flat surface: the middle of its box (a sphere's about its chunk) is its height.
-  Water.pRE->mfGetBBox(vMin, vMax);
-  const Vec3 t = Water.pObj->GetTranslation();
-  FogVolume::CWaterVolumePick Pick(vMin.x + t.x, vMin.y + t.y, vMax.x + t.x, vMax.y + t.y,
-                                  (vMin.z + vMax.z) / 2 + t.z);
+  Vec3 a, b;
+  Water.pRE->mfGetBBox(a, b);
+  const float vMin[3] = { a.x, a.y, a.z }, vMax[3] = { b.x, b.y, b.z };
+  FogVolume::CWaterVolumePick Pick(vMin, vMax, Water.pObj->m_Matrix.data);
   for (const SRenderItem &it : Cur().Items)
     if (const SFogVolume *pFV = GetFogVolume(it.nFog))
     {

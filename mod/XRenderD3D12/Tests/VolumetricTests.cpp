@@ -11,7 +11,8 @@
 //	the froxels' world positions, with a view as Volumetric.cpp makes it
 //	(the projection off its centre too: the upscaler's jitter); the
 //	textures whose surfaces are pieces of the sky, which its rays pass
-//	(PbrCompanion::IsSky).
+//	(PbrCompanion::IsSky); where the blended list copies its scene for
+//	the draws by the camera that cover the air (VolumetricCover.h).
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -22,8 +23,11 @@
 #include "Test_VolSun.h"
 #include "Test_VolFroxel.h"
 #include "PbrCompanion.h"
+#include "VolumetricCover.h"
 
 #include <cmath>
+#include <initializer_list>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -194,4 +198,41 @@ XR_TEST(Volumetric_SkyTextures)
   CHECK(!PbrCompanion::IsSky("levels/training/textures/skys/box_5"));
   CHECK(!PbrCompanion::IsSky("textures/skys"));
   CHECK(!PbrCompanion::IsSky(""));
+}
+
+// Why: the resolve takes every draw after the copy for one over the air (its light times what they left of the copy). A
+// near item under the sea's level before the water, or one a farther item follows, darkened the beam over the whole sea
+// (the water's colour over the floor's). Only the near run that ends the list may follow the copy.
+XR_TEST(Volumetric_CoverStart)
+{
+  enum EKind { Far, Near, Water, Screen, LastFar, LastNear, Building };
+  const auto Start = [](std::initializer_list<EKind> List)
+  {
+    const std::vector<EKind> Items(List);
+    return VolumetricCover::Start(std::span<const EKind>(Items), [](EKind k)
+    {
+      // The screen's effects 1 km off (at the level's origin), the building's window 8 m off with its origin by the camera.
+      const float fDistance = k == Near || k == LastNear || k == Water ? 1.5f : k == Screen ? 1163.0f : 8.0f;
+      return VolumetricCover::Classify(k == Screen ? 4 : 0, k == Water, fDistance);
+    });
+  };
+  // The fade's gradient and what is nearer still after the far items: from the first of them, the flares aside.
+  CHECK(Start({ Far, Far, Near, Near, Screen, Screen }) == 2);
+  CHECK(Start({ Far, Near }) == 1);
+  CHECK(Start({ Near, Near }) == 0);
+  // A near item followed by the water or by a farther one: none.
+  CHECK(Start({ Near, Water, Far }) == -1);
+  CHECK(Start({ Near, Water }) == -1);
+  CHECK(Start({ Far, Near, Far, Screen }) == -1);
+  // Near again after a farther one: only the last run.
+  CHECK(Start({ Near, Far, Near, Screen }) == 2);
+  CHECK(Start({ Screen }) == -1);
+  CHECK(Start({}) == -1);
+  // The engine's last list has fog passes and meshes too, sorted before the screen's effects: a far one ends the run, a
+  // near one is part of it.
+  CHECK(Start({ Far, Near, LastFar, Screen }) == -1);
+  CHECK(Start({ Far, Near, LastNear, Screen }) == 1);
+  // A far part of an object whose origin is by the camera covers nothing.
+  CHECK(Start({ Far, Building }) == -1);
+  CHECK(Start({ Near, Building, Screen }) == -1);
 }

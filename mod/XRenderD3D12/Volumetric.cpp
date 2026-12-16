@@ -35,11 +35,9 @@
 //	all the froxels. The shafts of light are where the sun's light gets
 //	through the leaves and the beams of a building's windows; beyond the
 //	cascades the sun reaches everywhere.
-//	The blended draws do not write the depth, so the resolve lays the light
-//	scattered behind them over them. Those by the camera (a cut scene's fade
-//	to black carried before it, d3d12_VolumetricLightCover) cover it: the
-//	scene is copied before the first of them (CopyVolumetricCover), and the
-//	resolve takes as much of the light scattered as they left of the scene.
+//	The blended draws write no depth: the light scattered behind them would
+//	lie over them. Those by the camera (a cut scene's fade to black) cover it
+//	as they do the scene (d3d12_VolumetricLightCover, VolumetricCover.h).
 //	None in heat vision or under water, and indoors where
 //	the outdoor lights do not reach (the camera's vis area; it fades out and
 //	in over FADE_TIME); off, nothing of it runs and the frame is the same as
@@ -71,6 +69,7 @@
 #include "D3D12Compute.h"
 #include "Scene.h"
 #include "RayTracing.h"
+#include "VolumetricCover.h"
 
 namespace
 {
@@ -90,9 +89,6 @@ constexpr DXGI_FORMAT VOLUME_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr DXGI_FORMAT SUN_STATES_FORMAT = DXGI_FORMAT_R8_SNORM;
 //! The part of a froxel that comes from the frame before.
 constexpr float HISTORY_WEIGHT = 0.9f;
-//! d3d12_VolumetricLightCover: a blended item nearer than this (m) covers the light scattered behind it. The air in front
-//! of it scatters next to nothing; a cut scene's fade carries its black gradient a metre or two before the camera.
-constexpr float VOLUME_COVER_DISTANCE = 2.0f;
 //! The seconds the volumetric light takes to fade out indoors and in outside.
 constexpr float FADE_TIME = 0.5f;
 //! The part of the light from all round the air scatters where the sun is hidden.
@@ -416,33 +412,56 @@ bool CD3D12Renderer::SetVolumetricConstants(SDrawConstants &dc) const
   return true;
 }
 
-void CD3D12Renderer::CopyVolumetricCover(const SRenderItem &it)
+int CD3D12Renderer::VolumetricCoverAt(std::span<const SRenderItem> Items) const
 {
   // The main view's scene alone, while the volumetric light runs (it ran the frame before: it is made after the lists).
-  if (CV_d3d12_VolumetricLightCover <= 0 || !CV_d3d12_VolumetricLight || m_Volumetric.nCoverFrame == m_nFrames ||
-      m_Volumetric.nFrame != m_nFrames - 1 || std::min(it.fDistance, it.fObjectDistance) >= VOLUME_COVER_DISTANCE || !m_bHdrScene ||
-      !(m_nSceneFlags & SHDF_ALLOWHDR) || m_nRecurseLevel > 1 || m_bReflectionPass || m_bSpritePass || m_bShadowMapPass ||
-      m_bEnvCubePass || m_bCascadePass || m_bHeatVision || !m_pDevice || !m_pDescriptors)
-    return;
+  if (CV_d3d12_VolumetricLightCover <= 0 || !CV_d3d12_VolumetricLight || m_Volumetric.nCoverTried == m_nFrames ||
+      m_Volumetric.nFrame != m_nFrames - 1 || !m_bHdrScene || !(m_nSceneFlags & SHDF_ALLOWHDR) || m_nRecurseLevel > 1 ||
+      m_bReflectionPass || m_bSpritePass || m_bShadowMapPass || m_bEnvCubePass || m_bCascadePass || m_bHeatVision || !m_pDevice ||
+      !m_pDescriptors)
+    return -1;
+  // The water and what shows a copy of the scene (refracted, mirrored) do not cover the air: they show what lies behind.
+  const auto ShowsBehind = [](EDrawClass eDC)
+  {
+    return eDC == eDC_Water || eDC == eDC_WaterBeach || eDC == eDC_ScopeLens || eDC == eDC_ScreenTex || eDC == eDC_ScreenBump ||
+           eDC == eDC_Mirror || eDC == eDC_HeatHaze;
+  };
+  return VolumetricCover::Start(Items, [&](const SRenderItem &it)
+  {
+    return it.pRE ? VolumetricCover::Classify(ScreenElementRank(it.pRE), ShowsBehind(it.eDrawClass), it.fDistance)
+                  : VolumetricCover::EItem::Over;  // not drawn
+  });
+}
+
+void CD3D12Renderer::CopyVolumetricCover()
+{
+  SVolumetricState &v = m_Volumetric;
+  v.nCoverTried = m_nFrames;
   const int w = m_pDevice->GetMainWidth(), h = m_pDevice->GetMainHeight();
   const DXGI_FORMAT Format = m_pDevice->GetMainColorFormat();
-  SVolumetricState &v = m_Volumetric;
   if (!v.pCover || w != v.nCoverWidth || h != v.nCoverHeight || Format != v.CoverFormat)
   {
+    if (v.bCoverFailed && w == v.nCoverWidth && h == v.nCoverHeight && Format == v.CoverFormat)
+      return;
     if (v.nCoverSRV >= 0)
       m_pDescriptors->FreeSRV(v.nCoverSRV);
     v.nCoverSRV = -1;
     m_pDevice->DeferredRelease(v.pCover);
-    if (!m_pDevice->CreateTargetCopies(v.pCover, nullptr) || (v.nCoverSRV = m_pDescriptors->AllocSRV(v.pCover.Get(), nullptr)) < 0)
-    {
-      m_pDevice->DeferredRelease(v.pCover);
-      return;
-    }
     v.nCoverWidth = w;
     v.nCoverHeight = h;
     v.CoverFormat = Format;
+    v.bCoverFailed =
+      !m_pDevice->CreateTargetCopies(v.pCover, nullptr) || (v.nCoverSRV = m_pDescriptors->AllocSRV(v.pCover.Get(), nullptr)) < 0;
+    if (v.bCoverFailed)
+    {
+      iLog->LogError("XRenderD3D12: d3d12_VolumetricLightCover: no copy of the scene at %d x %d", w, h);
+      m_pDevice->DeferredRelease(v.pCover);
+      return;
+    }
   }
-  m_pDevice->CopyTargets(v.pCover.Get(), nullptr);
+  ResolveMsaaColor();
+  if (!m_pDevice->CopyTargets(v.pCover.Get(), nullptr, nullptr, true))
+    return;
   v.nCoverFrame = m_nFrames;
   if (m_pFrameDump)
     fprintf(m_pFrameDump.get(), "    the volumetric light covered by the blended draws from here on (d3d12_VolumetricLightCover): the scene copied\n");

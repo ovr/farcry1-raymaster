@@ -110,6 +110,8 @@ public:
   void DeferredRelease(IUnknown *p);
   //! The same for an object held in a ComPtr (which is left empty).
   template<class T> void DeferredRelease(ComPtr<T> &p) { DeferredRelease(static_cast<IUnknown *>(p.Detach())); }
+  //! Not for a resource: its owner holds a CD3D12Resource, a ComPtr is a reference to another's (Reset it).
+  void DeferredRelease(ComPtr<ID3D12Resource> &p) = delete;
   //! The same for a resource with its memory (left empty).
   void DeferredRelease(CD3D12Resource &r);
   //! Releases what the GPU no longer uses (called once per frame).
@@ -451,11 +453,10 @@ public:
   //! The main view's depth buffer: the scene's in the scene, else the back buffer's (R24G8_TYPELESS, its
   //! DSV D3D12_DEPTH_FORMAT), read through an SRV of GetMainDepthSRVFormat. DEPTH_WRITE while drawn into.
   ID3D12Resource *GetMainDepth() const { return m_bInScene ? m_pSceneDepth.Get() : m_pDepth.Get(); }
-  //! Copies the main view's target (the back buffer, the HDR target or the scene's colour) and its depth buffer
-  //! (when pDepth is given) as drawn so far in this frame into the textures of CreateTargetCopies
-  //! (PIXEL_SHADER_RESOURCE before and after); nothing when their size or format is another. With
-  //! pBox only that part of the colour, to the same place.
-  void CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, const D3D12_BOX *pBox = nullptr);
+  //! The main view's target and depth buffer as drawn so far, into CreateTargetCopies' textures; false when their size or
+  //! format is another. With MSAA the colour is the samples' plain mean, with bMsaaResolved what the caller resolved as the
+  //! scene's end does (CD3D12Renderer::ResolveMsaaColor): the two differ on edges.
+  bool CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, const D3D12_BOX *pBox = nullptr, bool bMsaaResolved = false);
 
   //! Copies the current back buffer (as drawn so far in this frame, or the last presented one
   //! between frames) to pDst: nWidth x nHeight pixels of B, G, R, A, rows from the top.
@@ -523,8 +524,8 @@ public:
   //! The allocator's resources and bytes to the log (szWhen: "after a level's load"); bNames with their names, the most
   //! first.
   void LogMemory(const char *szWhen, bool bNames) const;
-  //! Resources made (CreateResource) and freed (DeferredRelease) since the last call.
-  CD3D12MemoryChurn::SCounts TakeMemoryChurn() { return m_Churn.Take(); }
+  //! Resources made (CreateResource) and freed (whenever their memory went) since the last call.
+  CD3D12MemoryChurn::SCounts TakeMemoryChurn() { return m_pChurn->Take(); }
 
   //! Occlusion queries: BeginOcclusion .. EndOcclusion count the samples drawn in between that
   //! pass the depth test, at most OCCLUSION_QUERIES per frame. A frame's counts come when the GPU
@@ -594,7 +595,7 @@ private:
   ComPtr<IDXGIAdapter1> m_pAdapter;
   ComPtr<ID3D12Device> m_pDevice;
   ComPtr<D3D12MA::Allocator> m_pAllocator;          //!< CreateResource's (outside it: the swap chain, FSR's and CACAO's own, d3d12_DredTest's)
-  CD3D12MemoryChurn m_Churn;
+  std::shared_ptr<CD3D12MemoryChurn> m_pChurn = std::make_shared<CD3D12MemoryChurn>();
   ComPtr<ID3D12CommandQueue> m_pQueue;
   ComPtr<IDXGISwapChain3> m_pSwapChain;
   ComPtr<ID3D12InfoQueue> m_pInfoQueue;
