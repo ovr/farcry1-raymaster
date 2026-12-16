@@ -5,12 +5,7 @@
 //	File: FogVolumeTests.cpp
 //	Description: Unit tests of a fog volume's fog from above and of the
 //	water volumes tinted by their material (FogVolume.h,
-//	d3d12_FogVolumeDepth, d3d12_WaterVolumeColor): the bunker pool's
-//	dense volume hiding its floor seen through its water, the dry floor
-//	under the layer with the gate alone (the cave of Training's first
-//	cut scene), the gate alone where the depth's fog is less (Swamp's
-//	thin volume seen from a few metres up), never less fog than the gate
-//	nor more than the whole way's, the templates.
+//	d3d12_FogVolumeDepth, d3d12_WaterVolumeColor).
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -88,21 +83,49 @@ XR_TEST(FogVolume_DepthBounds)
 // it, not the ocean's nor a volume at another height.
 XR_TEST(FogVolume_WaterPick)
 {
-  CWaterVolumePick Cave(455, 1060, 465, 1075, 20.47f);
+  // Boxes in the world: the object's matrix the identity.
+  const float One[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+  const auto Pick = [&One](float fMinX, float fMinY, float fMaxX, float fMaxY, float fZ)
+  {
+    const float vMin[3] = { fMinX, fMinY, fZ }, vMax[3] = { fMaxX, fMaxY, fZ };
+    return CWaterVolumePick(vMin, vMax, One);
+  };
+  CWaterVolumePick Cave = Pick(455, 1060, 465, 1075, 20.47f);
   Cave.Add(2, 20.4643f, false, 314, 1003);   // the bunker's walls
   Cave.Add(1, 16, true, 458, 1066);          // the ocean
   Cave.Add(4, 31.44f, false, 460, 1068);     // another height
   Cave.Add(5, 20.4643f, false, 452, 1070);   // the cave's floor
   Cave.Add(3, 20.4643f, false, 330, 1010);
   CHECK(Cave.Best() == 5);
-  CWaterVolumePick Bunker(305, 995, 325, 1012, 20.47f);
+  CWaterVolumePick Bunker = Pick(305, 995, 325, 1012, 20.47f);
   Bunker.Add(5, 20.4643f, false, 452, 1070);
   Bunker.Add(2, 20.4643f, false, 312.25f, 1008.88f);
   Bunker.Add(0, 20.4643f, false, 312, 1000);
   CHECK(Bunker.Best() == 2);
-  CWaterVolumePick None(0, 0, 1, 1, 20);
+  CWaterVolumePick None = Pick(0, 0, 1, 1, 20);
   None.Add(1, 20, true, 0, 0);
   CHECK(None.Best() == 0);
+}
+
+// A pool whose mesh lies off its pivot (10 to 20 m along x, 2 m above it), its object turned and scaled: the box goes
+// with all of the matrix, not its translation alone.
+XR_TEST(FogVolume_WaterPickMatrix)
+{
+  const float vMin[3] = { 10, -2, 2 }, vMax[3] = { 20, 2, 2 };
+  // A quarter turn about z at (100, 100, 5): along y, at x 98 to 102 and y 110 to 120.
+  const float Turned[16] = { 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 100, 100, 5, 1 };
+  CWaterVolumePick Turn(vMin, vMax, Turned);
+  Turn.Add(3, 7, false, 115, 100);   // where the translation alone would put the pool: a neighbour's floor
+  Turn.Add(4, 7, false, 100, 115);   // its own
+  CHECK(Turn.Best() == 4);
+  // Three times the size: x 130 to 160, its height 5 + 2 * 3.
+  const float Scaled[16] = { 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 100, 100, 5, 1 };
+  CWaterVolumePick Large(vMin, vMax, Scaled);
+  Large.Add(5, 7, false, 145, 100);  // the unscaled height
+  Large.Add(6, 11, false, 115, 100); // the unscaled place
+  CHECK(Large.Best() == 6);
+  Large.Add(7, 11, false, 145, 100);
+  CHECK(Large.Best() == 7);
 }
 
 XR_TEST(FogVolume_TintTemplates)

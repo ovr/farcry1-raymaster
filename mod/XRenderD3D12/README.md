@@ -1740,7 +1740,8 @@ reference of its own.
 - Outside the allocator: the swap chain's buffers, what AMD FSR's backend and CACAO make inside
   their libraries, and DRED's test buffer (`d3d12_DredTest 2`).
 - `r_Stats 2` shows the process' video memory and the shared memory with their budgets
-  (`Allocator::GetBudget`), the allocator's heaps (committed resources among them) with what is
+  (`Allocator::GetBudget`, its DXGI query refreshed by `SetCurrentFrameIndex` each time the
+  overlay reads it), the allocator's heaps (committed resources among them) with what is
   free in them and its resources (`CalculateStatistics`, twice a second), the resources' bytes
   by heap type, then the textures and buffers of the upload (the allocations' sizes), the static
   BLAS, the textures and the frame memory. `r_DisplayInfo` has a line `VRAM` (the video memory and
@@ -1758,7 +1759,9 @@ reference of its own.
   in; the second and the third 1,310 each (1,533 and 1,501 MB); the shutdown 0. Test:
   `render_tests` suite `memreload`.
 - `r_Stats 2` also has a line `Resources made`: those made and freed a frame with their bytes,
-  and the most made in one frame of the window. The film's flights at 1080p make 0.1 to 0.2 a
+  and the most made in one frame of the window. A resource counts as freed when its memory goes,
+  by whatever path (`DeferredRelease` once the fence passed, a reset, a replacement); an alias,
+  with no memory of its own, counts in neither. The bytes are counted in whole KB. The film's flights at 1080p make 0.1 to 0.2 a
   frame (5 to 14 KB, at most 4 to 10 in one frame: River, Pier, Swamp); no pool is worth it.
 - Aliases (`d3d12_PTAlias`, 1 by default): two of the path tracer's targets that live in turns
   within a frame share one heap (`ED3D12Memory::Aliased`, `CD3D12Resource::CreateAlias`). The
@@ -1823,8 +1826,9 @@ given one by one, on the GPU with the debug layer).
   list has run (a readback's flush, the wait for the rays' compute list, the frame's end) and is
   given back by a transition at the next list's start, so that no implicit promotion goes past the
   tracker. A tracked resource is released through `DeferredRelease`, which forgets it (its
-  address may come again); the upload list never writes one (`d3d12_BarrierCheck`
-  says so if it does).
+  address may come again), and only by its owner: a borrowed `ComPtr` (the HDR resolve's of the
+  device's depth buffer) is reset, and does not compile there (test: `render_tests` suite
+  `hdrmask`). The upload list never writes one (`d3d12_BarrierCheck` says so if it does).
 - Every command recorded on a command list directly (not through the device's or
   `CD3D12Compute`'s wrappers, which give the queue first) says `barriers flushed` in its
   statement. The test `Barrier_SourceLint` fails on one that does not, except in
@@ -2680,7 +2684,8 @@ and lists theirs (`NamesObjects`).
   height, its own volume of 0.1 m, seen 9 m from above) turned a flat light blue sheet with a bright rim up the rock under
   the layer, against the original's dark water. The engine gives the water's surface no fog volume: it takes the volume at
   its height with an object of the frame nearest to it (`CScene::WaterFogVolume`; the bunker pool 2, the cave pool 5, at
-  the same 20.46 m). Tests: unit tests `FogVolume_*`, `render_tests` suite `watervolume` (its cave runs).
+  the same 20.46 m), none without the fog volumes (`r_VolumetricFog 0`). Tests: unit tests `FogVolume_*`, `render_tests`
+  suite `watervolume` (its cave runs, its runs without the fog volumes).
 - The decals multiplied into the frame (`TemplDecalModulate`: DESTCOLOR, ZERO) whose material has an
   opacity below 1 are transparent, as the opaque templates are with it: their texture is laid over
   the frame by its alpha times the opacity (SRCALPHA, INVSRCALPHA), unlit, not multiplied in (step
@@ -2721,21 +2726,33 @@ and lists theirs (`NamesObjects`).
   its strands stayed lit at the frame's edges over the black, where the original's frame is black
   (the ruin's origin 2.94 m). An object's own parts keep their order by their centres, each part's
   passes together (the grass clumps' blades); the particles and sprites, whose objects stand at the
-  world's origin, keep their own distance. Test: `render_tests` suite `blendsort`.
+  world's origin, keep their own distance, as does a part whose object's origin lies far outside
+  the box of its vertices (more than half its diagonal: geometry in world space, its object at the
+  level's origin) or whose box was never set and cannot tell (`BlendOrder.h`; the box is the vertex
+  container's; a character's skinned vertices are in its object's space). Tests: unit test
+  `BlendOrder_OriginByBox`, `render_tests` suite `blendsort`.
 - The blended draws within 2 m of the camera cover the volumetric light behind them
   (`d3d12_VolumetricLightCover 1`; step 423). The blended draws write no depth, so the resolve took
   the light scattered up to the surface behind them and laid it over them. In that cut scene with
   the path tracer, the beam through the cave's roof (the 3D engine's sun by rays) stayed a bright
   block at the frame's left edge over the black gradient through the whole fade to black, where the
-  original's frame is black. Now the scene is copied before the first blended draw that near
-  (`CopyVolumetricCover`; the frame dump says `the volumetric light covered by the blended draws
-  from here on`). The resolve (`Hdr.hlsl`'s `HDR_VOLUMETRIC_COVER`, with or without an upscaler)
+  original's frame is black. Now the scene is copied before the run of blended draws that near
+  which ends the list (the screen's flares and quads after it aside; `VolumetricCover.h`,
+  `CopyVolumetricCover`; the frame dump says `the volumetric light covered by the blended draws
+  from here on`): the water, farther draws or a draw that shows a copy of the scene (refracted,
+  mirrored, a scope's glass, heat haze) after a near one leave no copy, so that they never darken
+  the air's light. How near is a part's own distance, not its object's origin's (a building's
+  window across the room). The copy is tried once a frame; one that cannot be made is not tried
+  again at that size. With MSAA the copy is resolved as the frame is (`Msaa.hlsl`), not by the
+  samples' plain mean: on an edge against the sun the two differ and the light went out there.
+  The resolve (`Hdr.hlsl`'s `HDR_VOLUMETRIC_COVER`, with or without an upscaler)
   takes, per channel, as much of the light scattered as those draws left of the scene: 1 - alpha
   under a black one. The air in front of them, under 2 m, scatters next to nothing. The copy is
   made only while the volumetric light runs and such a draw comes; other frames are unchanged. 0:
   the light scattered over them (the frames before). At frame 470 the left edge's mean is 0.18
   against 1.34 (1920 x 1080); before the fade (frames 300 and 400), the frames stay within the
-  spread of the path tracer's own runs. Test: `render_tests` suite `volcover`.
+  spread of the path tracer's own runs. Tests: unit test `Volumetric_CoverStart`, `render_tests`
+  suite `volcover`.
 
 ## Vegetation sprites and terrain detail
 

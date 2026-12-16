@@ -4,13 +4,8 @@
 //
 //	File: D3D12Memory.h
 //	Description: The renderer's GPU memory from AMD's D3D12 Memory
-//	Allocator (third_party/d3d12-memory-allocator, one allocator of the
-//	device: CD3D12Device::CreateResource).
-//
-//	A resource is made with its memory and goes with it. Placed: in one of
-//	the allocator's heaps, its memory as the last user left it (a resource
-//	written whole before it is read). Committed: a heap of its own, zeroed,
-//	for what is read before it is written (targets, histories, counters).
+//	Allocator (CD3D12Device::CreateResource). Placed memory is as its last
+//	user left it; what is read before it is written is committed (zeroed).
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -20,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,7 +25,7 @@ enum class ED3D12Memory
 {
   Placed,
   Committed,
-  //! A heap of its own, not zeroed, which aliases share (CD3D12Resource::CreateAlias).
+  //! A heap of its own, zeroed as a committed one's, which aliases share (CD3D12Resource::CreateAlias).
   Aliased,
 };
 
@@ -60,6 +56,45 @@ inline D3D12_RESOURCE_DESC D3D12BufferDesc(uint64_t nBytes, D3D12_RESOURCE_FLAGS
   return Desc;
 }
 
+//! Resources made and freed since the last Take: the overlay's per frame churn (r_Stats 2). Loading threads make
+//! resources too. The bytes in KB, rounded up: an atomic of 64 bits needs more than CrySystem's heap aligns to.
+class CD3D12MemoryChurn
+{
+public:
+  struct SCounts
+  {
+    uint32_t nMade = 0, nFreed = 0;
+    uint64_t nMadeBytes = 0, nFreedBytes = 0;
+  };
+
+  void Made(uint64_t nBytes)
+  {
+    m_nMade.fetch_add(1, std::memory_order_relaxed);
+    m_nMadeKB.fetch_add(KB(nBytes), std::memory_order_relaxed);
+  }
+  void Freed(uint64_t nBytes)
+  {
+    m_nFreed.fetch_add(1, std::memory_order_relaxed);
+    m_nFreedKB.fetch_add(KB(nBytes), std::memory_order_relaxed);
+  }
+  SCounts Take()
+  {
+    SCounts c;
+    c.nMade = m_nMade.exchange(0, std::memory_order_relaxed);
+    c.nFreed = m_nFreed.exchange(0, std::memory_order_relaxed);
+    c.nMadeBytes = (uint64_t)m_nMadeKB.exchange(0, std::memory_order_relaxed) * 1024;
+    c.nFreedBytes = (uint64_t)m_nFreedKB.exchange(0, std::memory_order_relaxed) * 1024;
+    return c;
+  }
+
+private:
+  static uint32_t KB(uint64_t nBytes) { return (uint32_t)((nBytes + 1023) / 1024); }
+
+  std::atomic<uint32_t> m_nMade{ 0 }, m_nFreed{ 0 };
+  std::atomic<uint32_t> m_nMadeKB{ 0 }, m_nFreedKB{ 0 };
+};
+static_assert(alignof(CD3D12MemoryChurn) <= 4, "made on CrySystem's heap, which aligns to 4 bytes (StdAfx.h)");
+
 //! A resource and its allocation, which owns it: releasing this (DeferredRelease, Reset) frees the memory too. A bare
 //! ComPtr<ID3D12Resource> keeps only the object: a placed resource's memory goes with the allocation.
 class CD3D12Resource
@@ -68,12 +103,14 @@ public:
   CD3D12Resource() = default;
   CD3D12Resource(const CD3D12Resource &) = delete;
   CD3D12Resource(CD3D12Resource &&) = default;
+  ~CD3D12Resource() { Reset(); }
   //! By a swap: the old allocation goes before the reference to its allocator.
   CD3D12Resource &operator=(CD3D12Resource Other)
   {
     m_pAllocator.Swap(Other.m_pAllocator);
     m_pAlloc.Swap(Other.m_pAlloc);
     m_pAlias.Swap(Other.m_pAlias);
+    m_pChurn.swap(Other.m_pChurn);
     return *this;
   }
 
@@ -114,6 +151,15 @@ public:
     return hr;
   }
 
+  //! Counts it made now and freed whenever its memory goes (deferred, reset or replaced); an alias has none of its own.
+  void CountIn(std::shared_ptr<CD3D12MemoryChurn> pChurn)
+  {
+    if (!m_pAlloc || m_pAlias || !pChurn)
+      return;
+    pChurn->Made(GetBytes());
+    m_pChurn = std::move(pChurn);
+  }
+
   ID3D12Resource *Get() const { return m_pAlias ? m_pAlias.Get() : m_pAlloc ? m_pAlloc->GetResource() : nullptr; }
   //! The bytes of its own memory (an alias' are its base's).
   uint64_t GetBytes() const { return m_pAlloc && !m_pAlias ? m_pAlloc->GetSize() : 0; }
@@ -123,6 +169,9 @@ public:
   bool operator==(std::nullptr_t) const { return m_pAlloc == nullptr; }
   void Reset()
   {
+    if (m_pChurn && m_pAlloc)
+      m_pChurn->Freed(GetBytes());
+    m_pChurn.reset();
     m_pAlias.Reset();
     m_pAlloc.Reset();
     m_pAllocator.Reset();
@@ -135,6 +184,7 @@ private:
   Microsoft::WRL::ComPtr<D3D12MA::Allocator> m_pAllocator;
   Microsoft::WRL::ComPtr<D3D12MA::Allocation> m_pAlloc;
   Microsoft::WRL::ComPtr<ID3D12Resource> m_pAlias;  //!< an alias' own resource (m_pAlloc its base's memory), released first
+  std::shared_ptr<CD3D12MemoryChurn> m_pChurn;      //!< CountIn's; shared, as a resource may outlive the device
 };
 
 inline HRESULT CreateD3D12Allocator(ID3D12Device *pDevice, IDXGIAdapter *pAdapter, Microsoft::WRL::ComPtr<D3D12MA::Allocator> &Out)
@@ -210,38 +260,3 @@ inline std::vector<std::pair<std::string, uint32_t>> LiveAllocationNames(D3D12MA
   return Names;
 }
 
-//! Resources made and freed since the last Take: the overlay's per frame churn (r_Stats 2). Loading threads make
-//! resources too.
-class CD3D12MemoryChurn
-{
-public:
-  struct SCounts
-  {
-    uint32_t nMade = 0, nFreed = 0;
-    uint64_t nMadeBytes = 0, nFreedBytes = 0;
-  };
-
-  void Made(uint64_t nBytes)
-  {
-    m_nMade.fetch_add(1, std::memory_order_relaxed);
-    m_nMadeBytes.fetch_add(nBytes, std::memory_order_relaxed);
-  }
-  void Freed(uint64_t nBytes)
-  {
-    m_nFreed.fetch_add(1, std::memory_order_relaxed);
-    m_nFreedBytes.fetch_add(nBytes, std::memory_order_relaxed);
-  }
-  SCounts Take()
-  {
-    SCounts c;
-    c.nMade = m_nMade.exchange(0, std::memory_order_relaxed);
-    c.nFreed = m_nFreed.exchange(0, std::memory_order_relaxed);
-    c.nMadeBytes = m_nMadeBytes.exchange(0, std::memory_order_relaxed);
-    c.nFreedBytes = m_nFreedBytes.exchange(0, std::memory_order_relaxed);
-    return c;
-  }
-
-private:
-  std::atomic<uint32_t> m_nMade{ 0 }, m_nFreed{ 0 };
-  std::atomic<uint64_t> m_nMadeBytes{ 0 }, m_nFreedBytes{ 0 };
-};

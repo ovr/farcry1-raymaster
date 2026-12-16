@@ -504,7 +504,6 @@ void CD3D12Device::DeferredRelease(CD3D12Resource &r)
   if (!r)
     return;
   ForgetState(r.Get());
-  m_Churn.Freed(r.GetBytes());
   SDeferred d;
   d.Memory = std::move(r);
   d.nFence = m_nNextFence;
@@ -517,7 +516,7 @@ HRESULT CD3D12Device::CreateResource(D3D12_HEAP_TYPE eHeap, const D3D12_RESOURCE
   const HRESULT hr = CD3D12Resource::Create(m_pAllocator.Get(), eHeap, Desc, eState, pClear, eMemory, szName, Out);
   if (FAILED(hr))
     return hr;
-  m_Churn.Made(Out.GetBytes());
+  Out.CountIn(m_pChurn);
   if (szName && NamesObjects())
     Out->SetName(szName);
   return hr;
@@ -2075,6 +2074,8 @@ bool CD3D12Device::GetMemoryStats(SD3D12MemoryStats &Out, bool bHeaps) const
   Out = SD3D12MemoryStats();
   if (!m_pAllocator)
     return false;
+  // The allocator's budget is DXGI's as of its last refresh: refreshed here, as the overlay reads it twice a second.
+  m_pAllocator->SetCurrentFrameIndex((UINT)m_nNextFence);
   ReadMemoryStats(*m_pAllocator.Get(), Out, bHeaps);
   return true;
 }
@@ -2220,13 +2221,13 @@ bool CD3D12Device::CreateTargetCopies(CD3D12Resource &pColor, CD3D12Resource *pD
   return true;
 }
 
-void CD3D12Device::CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, const D3D12_BOX *pBox)
+bool CD3D12Device::CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, const D3D12_BOX *pBox, bool bMsaaResolved)
 {
   if (!m_bInFrame || !pColor)
-    return;
+    return false;
   // With MSAA its colour resolved (all of it: a resolve has no box), the depth from the depth buffer the caller
   // resolved.
-  const bool bResolve = m_bInMsaa && !m_bInScene;
+  const bool bResolve = m_bInMsaa && !m_bInScene && !bMsaaResolved;
   ID3D12Resource *pMainColor = m_bInScene ? m_pSceneColor.Get() : bResolve ? m_pMsaaColor.Get() : m_bInHdr ? m_pHdrColor.Get() : GetBackBuffer();
   ID3D12Resource *pMainDepth = GetMainDepth();
   const auto Matches = [](ID3D12Resource *pCopy, ID3D12Resource *pSource, DXGI_FORMAT Format)
@@ -2236,7 +2237,7 @@ void CD3D12Device::CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, c
   };
   if (!Matches(pColor, pMainColor, GetMainColorFormat()) ||
       (pDepth && !Matches(pDepth, pMainDepth, m_bInScene ? DXGI_FORMAT_R32_TYPELESS : DXGI_FORMAT_R24G8_TYPELESS)))
-    return;
+    return false;
   // The main targets back in the states they had (drawn on, a depth also read), the copies read.
   const D3D12_RESOURCE_STATES SrcState = bResolve ? D3D12_RESOURCE_STATE_RESOLVE_SOURCE : D3D12_RESOURCE_STATE_COPY_SOURCE;
   const D3D12_RESOURCE_STATES DstState = bResolve ? D3D12_RESOURCE_STATE_RESOLVE_DEST : D3D12_RESOURCE_STATE_COPY_DEST;
@@ -2272,6 +2273,7 @@ void CD3D12Device::CopyTargets(ID3D12Resource *pColor, ID3D12Resource *pDepth, c
     RequireOr(pMainDepth, D3D12_RESOURCE_STATE_COPY_SOURCE, DepthHad);
     RequireOr(pDepth, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   }
+  return true;
 }
 
 bool CD3D12Device::ReadBackBuffer(uint8 *pDst, int nWidth, int nHeight)

@@ -744,6 +744,9 @@ public:
   //! With MSAA, when draws wrote its depth buffer since the last: the nearest samples into the main view's
   //! (GetMainDepth), for what reads it in the scene (the sun's mask by rays, the ambient occlusion, the water's copy).
   void ResolveMsaaDepth();
+  //! With MSAA its colour so far into the main view's (EndMsaa draws over it again), for a copy compared with the end's
+  //! (CopyVolumetricCover).
+  void ResolveMsaaColor();
   //! In EndMainScene: MSAA's colour into the main view's (Msaa.hlsli: the mean of the samples' display light, the HDR
   //! target's tone mapped for it), its depth (ResolveMsaaDepth), the main view's own targets bound again.
   void EndMsaa();
@@ -1868,6 +1871,8 @@ public:
     int nCoverWidth = 0, nCoverHeight = 0;
     DXGI_FORMAT CoverFormat = DXGI_FORMAT_UNKNOWN;
     int nCoverFrame = -1;                   //!< m_nFrames of the last copy into pCover
+    int nCoverTried = -1;                   //!< m_nFrames of the last try (once a frame, also when it failed)
+    bool bCoverFailed = false;              //!< pCover could not be made at its size and format: not tried again at them
   };
 
   //! Before the HDR resolve of the main view (EndMainScene, or with an upscaler UpscaleScene after
@@ -1895,9 +1900,11 @@ public:
   //! The sun's states at the froxels' points of this frame by rays (VolumetricRays.hlsl), the pass constants CB at b2.
   //! False: none (the scene for rays not built this frame).
   bool DispatchVolumetricSun(D3D12_GPU_VIRTUAL_ADDRESS CB, UINT nGroupsX, UINT nGroupsY);
-  //! d3d12_VolumetricLightCover: the main view's blended item it is about to draw lies by the camera (VOLUME_COVER_DISTANCE):
-  //! the scene before the first of them copied once a frame, which the resolve compares with the scene after them.
-  void CopyVolumetricCover(const SRenderItem &it);
+  //! d3d12_VolumetricLightCover: the item of the main view's blended list before which its scene is copied
+  //! (VolumetricCover.h), which the resolve compares with the scene after the list; -1: none.
+  int VolumetricCoverAt(std::span<const SRenderItem> Items) const;
+  //! That copy, tried once a frame.
+  void CopyVolumetricCover();
   void ReleaseVolumetricLight();
 
   SVolumetricState m_Volumetric;

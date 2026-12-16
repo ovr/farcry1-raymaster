@@ -19,15 +19,8 @@
 //	bunker pool (d 0.1 m, 23 per metre) showed its tiles through a fog
 //	of 0.4 of the volume's colour a metre down, where the original's
 //	water is murky. With d3d12_FogVolumeDepth the floor seen through a
-//	water volume's surface has at least the fog of its depth under it,
-//	which the ray crosses: the water adds it (Water.hlsl, ThroughWater),
-//	its colour lit by the brightness behind as the water's own scatter.
-//	It was the fog pass's, in the volume's colour as given: the dark
-//	cave pool round the rock of Training's first cut scene turned a flat
-//	light blue sheet (and the layer may reach past the water). (The view's
-//	whole path under the surface would be more, but it would also thicken
-//	the fog of the thin volumes far off at a slant, Swamp's, which the
-//	gate matches to the original.)
+//	water volume's surface has at least the fog of its depth under it, and
+//	the water, not the fog pass, adds the rest (ThroughWater).
 //
 //	The original's WaterVolume and WaterVolumeBumpReflCM ("using difuse
 //	component for color") draw the scene behind the water times the
@@ -83,9 +76,27 @@ inline float Total(float fCamera, float fDepth, float fViewDepth, float fDensity
 class CWaterVolumePick
 {
 public:
-  CWaterVolumePick(float fMinX, float fMinY, float fMaxX, float fMaxY, float fSurfaceZ)
-    : m_fMin{ fMinX, fMinY }, m_fMax{ fMaxX, fMaxY }, m_fSurfaceZ(fSurfaceZ)
+  //! The surface's box in its object's space and the object's matrix (row vectors, its translation at 12 to 14). The
+  //! surface is flat: the middle of the box is its height.
+  CWaterVolumePick(const float vMin[3], const float vMax[3], const float m[16])
   {
+    float vMid[3];
+    for (int i = 0; i < 3; i++)
+    {
+      vMid[i] = m[12 + i];
+      float fHalf = 0;
+      for (int k = 0; k < 3; k++)
+      {
+        vMid[i] += (vMin[k] + vMax[k]) / 2 * m[4 * k + i];
+        fHalf += (vMax[k] - vMin[k]) / 2 * std::fabs(m[4 * k + i]);
+      }
+      if (i < 2)
+      {
+        m_fMin[i] = vMid[i] - fHalf;
+        m_fMax[i] = vMid[i] + fHalf;
+      }
+    }
+    m_fSurfaceZ = vMid[2];
   }
   //! An object in the volume nFog (its layer fLayerZ) at x, y.
   void Add(int nFog, float fLayerZ, bool bCaustics, float x, float y)

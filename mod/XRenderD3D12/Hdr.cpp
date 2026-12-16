@@ -891,9 +891,7 @@ void CD3D12Renderer::ReleaseHdrDepth()
   if (m_pDescriptors && m_Hdr.nDepthSRV >= 0)
     m_pDescriptors->FreeSRV(m_Hdr.nDepthSRV);
   m_Hdr.nDepthSRV = -1;
-  // The GPU may still read it in the frames under way.
-  if (m_pDevice && m_Hdr.pDepth)
-    m_pDevice->DeferredRelease(m_Hdr.pDepth);
+  // The device's own buffer, which it goes on drawing into and releases itself (DeferredRelease would forget its state).
   m_Hdr.pDepth.Reset();
 }
 
