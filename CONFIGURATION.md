@@ -280,7 +280,7 @@ Details: [Device removal (DRED)](mod/XRenderD3D12/README.md#device-removal-dred)
 | `d3d12_RTShadows` | `1` | yes | The sun's shadow at the rays' hits |
 | `d3d12_SkyFogBand` | `1` | yes | With a near fog (Swamp, Volcano), the fog's colour over the sky box's lower part, as the original draws it |
 | `d3d12_SpriteDistFactor` | `1` |  | The far vegetation sprites end by their distance times the engine's factor, as the original's (River's at 304 m, not 400: no fogged trees round the sky in a gap of the far mountains) |
-| `d3d12_SpriteSort` | `1` |  | The particles drawn back to front, as the original sorts them (Volcano's smoke over the lava without steps) |
+| `d3d12_SpriteSort` | `2` |  | The particles drawn back to front among the other blended objects (a far pane of glass no longer lies over the smoke before it); 1 all of them before those objects, 0 that in the engine's order |
 | `d3d12_BlendSortObject` | `1` |  | The blended objects drawn far to near by their objects' origins, as the original (the fade to black of Training's first cut scene covers the hanging moss round it); 0 by each part's own centre |
 | `d3d12_VolumetricLightCover` | `1` |  | The blended draws within 2 m of the camera cover the volumetric light behind them as they cover the scene (the fade to black of Training's first cut scene darkens the sunbeam through the cave's roof, with the path tracer or the sun by rays); 0 the light scattered over them |
 | `d3d12_StaticCasters` | `1` |  | The palms and the other static casters shadow the terrain everywhere |

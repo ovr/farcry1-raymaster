@@ -2647,7 +2647,8 @@ and lists theirs (`NamesObjects`).
   `TemplBumpOffsetEnv` one moved by its normal map. The heat haze particles (`ParticleMinHeatHaze`
   and the others, with `r_HeatHaze 1`, as the original) show the copy of the scene behind them moved
   by the slopes of `WaterBump` and blended by `haze_mask`; the copy is taken where the particles are
-  drawn, so the grass and the fire stay in it (the original's, made before the water, loses them).
+  drawn, so the water, the grass and the fire stay in it (the original's, made before the water,
+  loses them).
 - The templates with shaders of their own (`TemplateFx.cpp`; one mode of `General.hlsl`'s `ShaderFx`
   each, `DF2_SHADER_FX` with the mode in `vParams3.w`, the screen copies' and the mirrors' too): the
   rainbow (`Defaults/colors2` at N.E, N.H, unlit), the membrane (a row of colours at E.N moving with
@@ -2713,7 +2714,12 @@ and lists theirs (`NamesObjects`).
   the time demo, 4.08 against 4.07 of 255). In the original's HDR mode its particles add next to
   nothing; ours keep the game's picture there too.
 - The particles are drawn back to front by the distance of the centre of each one's vertices from
-  the camera (`SpriteOrder.h`, `d3d12_SpriteSort 1`; step 337), as the original sorts them (its
+  the camera, among the other blended objects by the same distances (`SpriteOrder.h`,
+  `d3d12_SpriteSort 2`; with 1 all of them before those objects: a far pane of glass or fading
+  grass lay over the smoke before it). Those wholly past the ocean's surface (the fish's bubbles,
+  seen from above) come before the water, the others after it: before, the first blended plant under
+  the sea put all of them before the water, which covered the smoke in front of it. Among themselves
+  the original sorts them so too (its
   trace of Volcano's lava: the runs of smoke and of heat haze one after the other from 92 m to
   40 m). In the engine's order a heat haze drawn after a nearer smoke laid the copy of the scene
   (made before the particles) over it, and each burst of new particles (every 5 frames) changed how

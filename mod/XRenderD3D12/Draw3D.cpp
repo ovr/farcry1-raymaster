@@ -331,9 +331,19 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
   CFrameProfilerSection ProfilerSection(eList >= 0 && eList < eRL_Num ? &s_Profilers[eList] : nullptr);
   if (!m_pScene || !EnsureFrame())
     return;
-  // The blended list starts with the water surfaces (over a copy of the scene so far); the
-  // particle sprites come after them.
-  bool bSprites = eList != eRL_Blended;
+  // The particle sprites among the blended objects.
+  SpriteOrder::SRun Sprites;
+  if (eList == eRL_Blended)
+    SortSprites(Sprites);
+  const int nSprites = (int)Sprites.Order.size();
+  const auto DrawSpritesTo = [&](int nEnd)
+  {
+    if (Sprites.nNext >= nEnd)
+      return;
+    GpuSection("blended");
+    m_fDrawHeat = 0;
+    DrawSprites(Sprites, nEnd);
+  };
   // The flares after the rest of the scene, before the elements over it.
   bool bFlares = eList != eRL_Blended;
   // Under the ocean's surface (d3d12_WaterUnder; or its near plane, d3d12_WaterUnderLine) the light in its water over the
@@ -347,6 +357,23 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
       nLastWater = i;
   // A list copies the scene as drawn before it (the water, the flares, the glass of a scope).
   m_bSceneCopied = false;
+  m_bSceneCopyOld = false;
+  m_WaterRects.clear();
+  EBlendStage eStage = eBS_Past;
+  const auto EnterStage = [&](EBlendStage eNext)
+  {
+    if (eNext == eStage)
+      return;
+    if (eStage == eBS_Past)
+      DrawSpritesTo(Sprites.nPast);
+    if (eNext == eBS_Water)
+      m_bSceneCopied = false;  // the water's copy has everything past its surface
+    if (eStage == eBS_Water)
+      m_bSceneCopyOld = m_bSceneCopied;
+    if (eNext == eBS_OverScene)
+      DrawSpritesTo(nSprites);
+    eStage = eNext;
+  };
   // d3d12_UnderwaterBodies: in the main view's opaque list with the camera above the ocean, the characters under its level
   // (the fish; UnderwaterBody.h) after the rest of it without writing the depth, so that the water over them takes the
   // floor under them (its shore's foam took a fish just under the surface for a shallow floor: white foam in its shape).
@@ -413,12 +440,15 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
       DrawUnderwater();
       bUnder = true;
     }
-    if (!bSprites && bUnder && it.eDrawClass != eDC_Water && it.eDrawClass != eDC_WaterBeach)
+    if (eList == eRL_Blended)
     {
-      GpuSection("blended");
-      m_fDrawHeat = 0;
-      DrawSprites();
-      bSprites = true;
+      EnterStage(BlendStage(it));
+      // The farther sprites before an object, never between its passes (its light and fog lie over its first one).
+      const int nEnd = eStage == eBS_Past ? Sprites.nPast : nSprites;
+      if (Sprites.nNext < nEnd && (eStage == eBS_Past || eStage == eBS_FarToNear) &&
+          (i == 0 || pItems[i - 1].pRE != it.pRE || pItems[i - 1].pObj != it.pObj))
+        DrawSpritesTo(CV_d3d12_SpriteSort > 1 ? SpriteOrder::FartherEnd(Sprites.Dist2, Sprites.Order, Sprites.nNext, nEnd, BlendDistance(it))
+                                              : nEnd);
     }
     if (!bFlares && ScreenElementRank(it.pRE) > 0)
     {
@@ -469,12 +499,7 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
   }
   if (!bUnder)
     DrawUnderwater();
-  if (!bSprites)
-  {
-    GpuSection("blended");
-    m_fDrawHeat = 0;
-    DrawSprites();
-  }
+  EnterStage(eBS_OverScene);
   if (!bFlares)
     DrawFlares({ pItems, (size_t)nItems });
   m_bUnderDrawn = bUnderDrawn;
@@ -2466,15 +2491,42 @@ void CD3D12Renderer::DrawSkyItem(const SRenderItem &it)
   }
 }
 
-void CD3D12Renderer::DrawSprites()
+void CD3D12Renderer::SortSprites(SpriteOrder::SRun &Run) const
+{
+  // Back to front by the centre of each one's vertices, as the original draws them: in the engine's order Volcano's heat
+  // haze over the lava laid the scene behind it over a nearer smoke, each burst of new particles another share of it.
+  Run = {};
+  const std::span<const SSceneSprite> Sprites = m_pScene->GetSprites();
+  if (Sprites.empty())
+    return;
+  const std::span<const SColorVert> Verts = m_pScene->GetSpriteVerts();
+  static_assert(sizeof(SColorVert) % sizeof(float) == 0 && offsetof(SColorVert, vert) == 0);
+  I3DEngine *p3DEngine = iSystem ? iSystem->GetI3DEngine() : nullptr;
+  const Vec3 vCam = m_Camera.GetPos();
+  const float fWaterZ = p3DEngine ? p3DEngine->GetWaterLevel() : -FLT_MAX;
+  const bool bCameraUnder = vCam.z < fWaterZ;
+  Run.Dist2.assign(Sprites.size(), 0.0f);
+  std::vector<char> Past(Sprites.size(), 0);
+  for (size_t i = 0; i < Sprites.size(); i++)
+  {
+    const SSceneSprite &Sprite = Sprites[i];
+    if (Sprite.nVerts <= 0 || Sprite.nFirstVert < 0 || Sprite.nFirstVert + Sprite.nVerts > (int)Verts.size())
+      continue;
+    const std::span<const SColorVert> v = Verts.subspan(Sprite.nFirstVert, Sprite.nVerts);
+    Run.Dist2[i] = SpriteOrder::CentreDistance2(&v[0].vert.x, Sprite.nVerts, (int)(sizeof(SColorVert) / sizeof(float)), vCam.x, vCam.y, vCam.z);
+    Past[i] = std::all_of(v.begin(), v.end(), [&](const SColorVert &a) { return bCameraUnder ? a.vert.z > fWaterZ : a.vert.z < fWaterZ; });
+  }
+  SpriteOrder::BackToFront(Run.Dist2, CV_d3d12_SpriteSort > 0, Run.Order);
+  Run.nPast = SpriteOrder::PastFirst(Past, Run.Order);
+}
+
+void CD3D12Renderer::DrawSprites(SpriteOrder::SRun &Order, int nEnd)
 {
   // Particles: camera facing quads in world space, the object's texture (m_NumCM) and blending
   // (m_RenderState), depth tested without depth writes. Colour (the vertex colour + the object's
   // ambient colour, each channel at most 1) * texture, alpha vertex alpha * texture alpha. Those of a
   // heat haze shader ripple the scene behind them instead (SetupHeatHazeDraw).
   const std::span<const SSceneSprite> Sprites = m_pScene->GetSprites();
-  if (Sprites.empty())
-    return;
   const std::span<const SColorVert> Verts = m_pScene->GetSpriteVerts();
   const std::span<const ushort> Inds = m_pScene->GetSpriteIndices();
   std::vector<struct_VERTEX_FORMAT_P3F_COL4UB_TEX2F> BatchVerts;
@@ -2483,26 +2535,7 @@ void CD3D12Renderer::DrawSprites()
   m_fDepthMin = 0;
   m_fDepthMax = 1;
   m_bItemScissor = false;
-  // Their order (d3d12_SpriteSort, SpriteOrder.h): back to front by the centre of each one's vertices, as the
-  // original draws them. In the engine's order Volcano's heat haze over the lava, drawn after a nearer smoke,
-  // laid the scene copied before the particles over it, and each burst of new particles changed how much smoke
-  // was left (a step brighter every 5 frames).
-  const bool bSort = CV_d3d12_SpriteSort > 0;
-  static_assert(sizeof(SColorVert) % sizeof(float) == 0 && offsetof(SColorVert, vert) == 0);
-  m_SpriteDist.assign(Sprites.size(), 0.0f);
-  if (bSort)
-  {
-    const Vec3 vCam = m_Camera.GetPos();
-    for (size_t i = 0; i < Sprites.size(); i++)
-    {
-      const SSceneSprite &Sprite = Sprites[i];
-      if (Sprite.nVerts > 0 && Sprite.nFirstVert >= 0 && Sprite.nFirstVert + Sprite.nVerts <= (int)Verts.size())
-        m_SpriteDist[i] = SpriteOrder::CentreDistance2(&Verts[Sprite.nFirstVert].vert.x, Sprite.nVerts,
-                                                       (int)(sizeof(SColorVert) / sizeof(float)), vCam.x, vCam.y, vCam.z);
-    }
-  }
-  SpriteOrder::BackToFront(m_SpriteDist, bSort, m_SpriteOrder);
-  auto At = [&](size_t k) -> const SSceneSprite & { return Sprites[m_SpriteOrder[k]]; };
+  auto At = [&](size_t k) -> const SSceneSprite & { return Sprites[Order.Order[k]]; };
   // One draw per run of sprites with the same texture, blending and shader (each sprite has an object
   // of its own; the ambient colour goes into the vertices).
   auto SameDraw = [](const SSceneSprite &a, const SSceneSprite &b)
@@ -2510,7 +2543,8 @@ void CD3D12Renderer::DrawSprites()
     return a.pObj && b.pObj && a.pObj->m_NumCM == b.pObj->m_NumCM && a.nShaderID == b.nShaderID &&
            (a.pObj->m_RenderState & GS_BLEND_MASK) == (b.pObj->m_RenderState & GS_BLEND_MASK);
   };
-  for (size_t nRun = 0; nRun < Sprites.size();)
+  const size_t nLast = (size_t)nEnd;
+  for (size_t nRun = std::exchange(Order.nNext, nEnd); nRun < nLast;)
   {
     const CCObject *pObj = At(nRun).pObj;
     if (!pObj)
@@ -2526,7 +2560,7 @@ void CD3D12Renderer::DrawSprites()
     BatchInds.clear();
     int nCount = 0;
     size_t nNext = nRun;
-    for (; nNext < Sprites.size() && SameDraw(At(nNext), At(nRun)); nNext++)
+    for (; nNext < nLast && SameDraw(At(nNext), At(nRun)); nNext++)
     {
       const SSceneSprite &Sprite = At(nNext);
       if (Sprite.nVerts <= 0 || Sprite.nIndices <= 0 ||

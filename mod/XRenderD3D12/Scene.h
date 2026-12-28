@@ -127,6 +127,17 @@ CRendElement *RE_CreateGeneric(EDataType edt);
 //! The elements drawn over the finished 3D scene, in this order: 1 flares, 2 screen quads, 3 glare
 //! and flash bang, 4 screen effects; 0 for the others.
 int ScreenElementRank(const CRendElement *pRE);
+//! The parts of the blended list, in the order they are drawn (MakeSortKey).
+enum EBlendStage
+{
+  eBS_Past,        //!< wholly past the ocean's surface, far to near
+  eBS_Water,
+  eBS_FarToNear,
+  eBS_OverScene,   //!< the screen elements and the engine's last list
+};
+EBlendStage BlendStage(const SRenderItem &it);
+//! The distance the blended list orders an item by (d3d12_BlendSortObject).
+float BlendDistance(const SRenderItem &it);
 //! With the path tracer, a plant blended by the alpha of its vertex colour or its object (eDC_AlphaTestVColor fading in
 //! or out, IsBlendedVColor) is alpha tested among the opaque surfaces instead, its alpha times the fade (the paths light
 //! what is in the G-buffer): true for it. Not the water plants (d3d12_PTWaterPlants; the bottom of the leaf buffer's box
