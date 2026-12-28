@@ -40,6 +40,9 @@ Details: [Window and full screen](mod/XRenderD3D12/README.md#window-and-full-scr
 | `r_Height` | the game's | yes | Its height |
 | `r_Fullscreen` | the game's | yes | 1 full screen, 0 a window |
 | `r_VSync` | `0` | yes | Vertical sync (Video Options), applied in a game too |
+| `r_Gamma` | `1` | yes | Video Options: Gamma. The renderer applies it with the next two to its own picture, not to the desktop; above 1 brighter |
+| `r_Brightness` | `0.5` | yes | Video Options: Brightness; 0.5 none |
+| `r_Contrast` | `0.5` | yes | Video Options: Contrast; 0.5 none |
 | `d3d12_LowLatency` | `1` | yes | With `r_VSync 1` the game waits for the display before a frame instead of queuing finished ones: less input lag; 0 not |
 | `cl_fov` | `0` | yes | The field of view across the screen in degrees; 0 automatic: the view up and down of a 4:3 screen (`assets/scripts/01-field-of-view.patch`) |
 
@@ -466,7 +469,12 @@ The renderer registers the original renderer's other variables too, so that the 
 | `r_DisableSfx` | `0` | yes | 1 no screen effects |
 | `r_EnvCMResolution` | `2` | yes | The environment cubes' size, 0 to 2 |
 | `r_EnvCMupdateInterval` | `0.1` | yes | Seconds between the environment cubes' faces |
+| `r_GetScreenShot` | `0` |  | 1 saves the frame as `ScreenShots/FarCry0000.tga` and on (F12), then 0 again |
+| `r_HeatHaze` | `1` | yes | 0 no heat haze over fires and exhausts |
+| `r_MotionBlur` | `0` | yes | 1 the frame before blended into this one |
+| `r_MotionBlurAmount` | `0.9` |  | Its share: the more, the less of the frame before |
 | `r_NoDrawNear` | `0` |  | 1 the first person weapon not drawn |
+| `r_NoHWGamma` | `0` |  | 1 `r_Gamma`, `r_Brightness` and `r_Contrast` have no effect |
 | `r_ResetScreenFx` | `0` |  | Registered for the game, not read |
 | `r_TexSkyResolution` | `0` | yes | Registered for the game, not read |
 | `r_WaterRefractions` | `0` | yes | Registered for the game, not read |

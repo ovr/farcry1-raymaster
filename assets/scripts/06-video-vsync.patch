@@ -11,24 +11,24 @@ the order of their numbers) and applied by Patch Scripts.cmd to FCData/Scripts.p
 diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options/Video.lua
 --- a/Scripts/MenuScreens/Options/Video.lua
 +++ b/Scripts/MenuScreens/Options/Video.lua
-@@ -1024,7 +1024,8 @@
+@@ -1034,7 +1034,8 @@
  	UI.PageOptionsVideo.GUI.widget_vsync:SetChecked( curValue ~= 0 );
  
  	-- disable widget when game is running as VSynch can't be adjusted right now
 -	if( ClientStuff ) then
 +	-- (Far Cry RayMaster: XRenderD3D12, which has d3d12_Debug, takes r_VSync every frame, so it can)
-+	if( ClientStuff and not getglobal( "d3d12_Debug" ) ) then
++	if( ClientStuff and not RMGetGlobal( "d3d12_Debug" ) ) then
  		UI:DisableWidget( UI.PageOptionsVideo.GUI.widget_vsync );
  	else
  		UI:EnableWidget( UI.PageOptionsVideo.GUI.widget_vsync );
-@@ -1045,8 +1046,11 @@
+@@ -1055,8 +1056,11 @@
  		newValue = 1;
  	end
  	if( newValue ~= curValue ) then
 -		System:LogToConsole( "VSync changed, relaunch necessary..." );
 -		UI.PageOptionsVideo.GUI.relaunchNeeded = 1;
 +		-- XRenderD3D12 (Far Cry RayMaster) takes r_VSync every frame: no relaunch
-+		if( not getglobal( "d3d12_Debug" ) ) then
++		if( not RMGetGlobal( "d3d12_Debug" ) ) then
 +			System:LogToConsole( "VSync changed, relaunch necessary..." );
 +			UI.PageOptionsVideo.GUI.relaunchNeeded = 1;
 +		end

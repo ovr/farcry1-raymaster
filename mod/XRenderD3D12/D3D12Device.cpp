@@ -366,6 +366,8 @@ void CD3D12Device::ReleaseSwapChainBuffers()
   Release(m_pDepth);
   Release(m_pFrame);
   Release(m_pHighlight);
+  Release(m_pSdrFrame);
+  m_bSdrFrame = false;
   m_bHighlightBound = false;
 }
 
@@ -1575,6 +1577,43 @@ void CD3D12Device::BeginOutput()
   // The output pass reads the frame and the highlights and writes the swap chain's buffer.
   Require(m_pFrame.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   Require(m_pHighlight.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  BindSwapBuffer();
+}
+
+ID3D12Resource *CD3D12Device::BeginSdrOutput()
+{
+  if (!m_bInFrame || m_bOutput || m_SwapChainFormat != D3D12_BACKBUFFER_FORMAT)
+    return nullptr;
+  ID3D12Resource *pSwapBuffer = m_pBackBuffers[m_nBackBuffer].Get();
+  if (!m_pFrame && !m_pSdrFrame)
+  {
+    D3D12_RESOURCE_DESC Desc = pSwapBuffer->GetDesc();
+    Desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    if (Failed(CreateResource(D3D12_HEAP_TYPE_DEFAULT, Desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, ED3D12Memory::Committed,
+                              L"XRenderD3D12 frame for the gamma", m_pSdrFrame), "CreateResource (frame for the gamma)"))
+      return nullptr;
+    TrackState(m_pSdrFrame.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+  }
+  m_nStateEpoch++;
+  EndScene();
+  EndHdr();
+  EndOffscreen();
+  BindHighlight(false);
+  ID3D12Resource *pFrame = m_pFrame ? m_pFrame.Get() : m_pSdrFrame.Get();
+  if (!m_pFrame)
+  {
+    Require(pSwapBuffer, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    Require(pFrame, D3D12_RESOURCE_STATE_COPY_DEST);
+    CopyResource(pFrame, pSwapBuffer);
+    m_bSdrFrame = true;
+  }
+  Require(pFrame, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  BindSwapBuffer();
+  return pFrame;
+}
+
+void CD3D12Device::BindSwapBuffer()
+{
   Require(m_pBackBuffers[m_nBackBuffer].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET);
   m_bOutput = true;
   const D3D12_CPU_DESCRIPTOR_HANDLE hRTV = SwapChainRTV();
@@ -1801,6 +1840,7 @@ void CD3D12Device::BeginFrame()
   if (g_pRenderer->m_pUpload)
     g_pRenderer->m_pUpload->BeginFrame(m_nFrameSlot);
   m_nBackBuffer = m_pSwapChain->GetCurrentBackBufferIndex();
+  m_bSdrFrame = false;
   // The barriers' mode for the whole frame (nothing is queued between frames).
   m_Barriers.SetMode(m_nBarrierBatchWanted > 0 ? Barriers::MODE_BATCHED : Barriers::MODE_IMMEDIATE);
   m_bBarrierSections = m_nBarrierBatchWanted >= 2;
@@ -2338,6 +2378,9 @@ bool CD3D12Device::ReadBackBuffer(uint8 *pDst, int nWidth, int nHeight)
   // With the highlight layer the frame target (between frames: the frame before's).
   if (m_pFrame)
     return ReadBackTexture(m_pFrame.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, pDst, nWidth, nHeight);
+  // The menu's gamma is the display's, not the picture's (the original's ramp is in no screenshot either).
+  if (!m_bInFrame && m_bSdrFrame)
+    return ReadBackTexture(m_pSdrFrame.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, pDst, nWidth, nHeight);
   // Between frames the buffer drawn last (and presented) is the one before the current one.
   ID3D12Resource *pBack = m_bInFrame ? GetBackBuffer() : m_pBackBuffers[(m_pSwapChain->GetCurrentBackBufferIndex() + D3D12_BACKBUFFERS - 1) % D3D12_BACKBUFFERS].Get();
   return ReadBackTexture(pBack, m_bInFrame ? D3D12_RESOURCE_STATE_RENDER_TARGET : D3D12_RESOURCE_STATE_PRESENT, pDst, nWidth, nHeight);

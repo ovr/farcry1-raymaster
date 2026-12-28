@@ -50,7 +50,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
  		-- definition of "Lighting Quality" combo box
  	--	widget_HDR_Text =
  	--	{
-@@ -862,6 +893,59 @@
+@@ -872,6 +903,59 @@
  	end
  end
  
@@ -69,7 +69,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	widget:AddItem( "Real Time" );
 +	widget:AddItem( "Reference" );
 +
-+	local pt = tonumber( getglobal( "d3d12_PathTracing" ) );
++	local pt = tonumber( RMGetGlobal( "d3d12_PathTracing" ) );
 +	local index = 1;
 +	if( pt and pt >= 1 ) then
 +		index = min( pt, 2 ) + 1;
@@ -89,7 +89,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMPT;
 +	local hdr = UI.PageOptionsVideoAdv.GUI.widget_RMHdr;
 +	local index = widget:GetSelectionIndex();
-+	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and getglobal( "d3d12_ToneMap" ) ) then
++	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and RMGetGlobal( "d3d12_ToneMap" ) ) then
 +		hdr:SelectIndex( 2 );
 +	end
 +end
@@ -98,7 +98,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMPT;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's setting stays as it is
-+	if( not getglobal( "d3d12_PathTracing" ) or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_PathTracing" ) or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	UI.PageOptionsVideoAdv.user:SetGlobal( "d3d12_PathTracing", index - 1 );

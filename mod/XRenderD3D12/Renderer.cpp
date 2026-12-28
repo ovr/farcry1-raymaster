@@ -1569,6 +1569,13 @@ void CD3D12Renderer::Update (void)
   EndMainScene();               // a main view whose EF_EndEf3D did not end (none expected)
   DrawQueuedBoxes();
   DrawStats();
+  if (!m_pGetScreenShot)
+    m_pGetScreenShot = iConsole->GetCVar("r_GetScreenShot");
+  if (m_pGetScreenShot && m_pGetScreenShot->GetIVal() != 0)
+  {
+    ScreenShot();
+    m_pGetScreenShot->Set(0);
+  }
   m_fTopLeftText[1] = m_fTopLeftText[0];
   m_fTopLeftText[0] = 0;
   DumpHdrOutput();
@@ -1857,7 +1864,10 @@ void CD3D12Renderer::ScreenShot(const char *filename)
     }
   }
   szName[sizeof(szName) - 1] = 0;
-  WriteTGA(Pixels.data(), w, h, szName, 32);
+  // Without the back buffer's alpha (the game's masks): viewers would show the picture through it.
+  for (size_t i = 0; i < (size_t)w * h; i++)
+    memmove(&Pixels[i * 3], &Pixels[i * 4], 3);
+  WriteTGA(Pixels.data(), w, h, szName, 24);
   iLog->Log("XRenderD3D12: screenshot %s", szName);
 }
 

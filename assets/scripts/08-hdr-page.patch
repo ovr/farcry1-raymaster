@@ -68,7 +68,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
  			UI.PageOptionsVideoAdv.user:Initialize();
  		end,
  	},
-@@ -756,53 +769,25 @@
+@@ -766,56 +779,28 @@
  	end
  end
  
@@ -90,34 +90,32 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 -	widget:AddItem( "HDR10" );
 -	widget:AddItem( "scRGB" );
 -
- 	local output = tonumber( getglobal( "d3d12_HDROutput" ) );
+ 	local output = tonumber( RMGetGlobal( "d3d12_HDROutput" ) );
 -	local index = 1;
 +	local names = { "SDR", "HDR10", "scRGB" };
  	if( output and output >= 1 and output <= 2 ) then
 -		index = output + 1;
--	end
--	-- before SelectIndex: the selection made here is no choice of the player's (OnChanged)
--	widget.user.shownIndex = index;
--	widget:SelectIndex( index );
--
--	if( output ) then
 +		widget:SetText( names[ output + 1 ] .. "..." );
 +	else
 +		widget:SetText( "SDR..." );
-+	end
-+
+ 	end
+-	-- before SelectIndex: the selection made here is no choice of the player's (OnChanged)
+-	widget.user.shownIndex = index;
+-	widget:SelectIndex( index );
+ 
+-	if( output ) then
 +	if( output and getglobal( "d3d12_HDROutputState" ) ) then
  		UI:EnableWidget( widget );
  	else
  		UI:DisableWidget( widget );
--	end
--end
--
+ 	end
+ end
+ 
 -UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput.user.OnChanged = function()
 -	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput;
 -	local hdr = UI.PageOptionsVideoAdv.GUI.widget_RMHdr;
 -	local index = widget:GetSelectionIndex();
--	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and getglobal( "d3d12_ToneMap" ) ) then
+-	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and RMGetGlobal( "d3d12_ToneMap" ) ) then
 -		hdr:SelectIndex( 2 );
 -	end
 -end
@@ -125,21 +123,22 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 -UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput.user.UpdateAssignedGlobals = function()
 -	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput;
 -	local index = widget:GetSelectionIndex();
--	if( not getglobal( "d3d12_HDROutput" ) or index == widget.user.shownIndex ) then
+-	if( not RMGetGlobal( "d3d12_HDROutput" ) or index == widget.user.shownIndex ) then
 -		return;
 -	end
 -	UI.PageOptionsVideoAdv.user:SetGlobal( "d3d12_HDROutput", index - 1 );
 -	if( UI.PageOptionsVideoAdv.user.setglobalTestOnly == 0 ) then
 -		widget.user.shownIndex = index;
+-	end
+-end
+-
+ -- Ambient occlusion (Far Cry RayMaster): d3d12_AO, XRenderD3D12's screen space ambient occlusion,
+ -- which darkens corners, creases and the ground under and between objects: None, GTAO (Intel
+ -- XeGTAO) or CACAO (AMD FidelityFX CACAO). The renderer reads it every frame, so it needs no
+@@ -2104,4 +2089,451 @@
  	end
  end
  
-@@ -2094,5 +2079,452 @@
- 	end
- end
- 
--
--
 +----------------------------------------------------------------------------------------------
 +-- The HDR page (Far Cry RayMaster): XRenderD3D12's output to a display in HDR mode (Windows: Use
 +-- HDR) and its brightness, opened by the button of HDR output in Advanced Video Options:
@@ -408,7 +407,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +			gui.widget_average:AddItem( "Display" );
 +			gui.widget_average:AddItem( "Off" );
 +
-+			local output = tonumber( getglobal( "d3d12_HDROutput" ) );
++			local output = tonumber( RMGetGlobal( "d3d12_HDROutput" ) );
 +			if( not output or not getglobal( "d3d12_HDROutputState" ) ) then
 +				gui.widget_output:SelectIndex( 1 );
 +				gui.widget_average:SelectIndex( 1 );
@@ -431,18 +430,18 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +			end
 +			gui.widget_output:SelectIndex( user.outputIndex );
 +			user.averageIndex = 1;
-+			if( ( tonumber( getglobal( "d3d12_HDRFrameAverage" ) ) or 1 ) <= 0 ) then
++			if( ( tonumber( RMGetGlobal( "d3d12_HDRFrameAverage" ) ) or 1 ) <= 0 ) then
 +				user.averageIndex = 2;
 +			end
 +			gui.widget_average:SelectIndex( user.averageIndex );
-+			gui.widget_paper:SetValue( user.SliderFromPaper( tonumber( getglobal( "d3d12_HDRPaperWhite" ) ) or 0 ) );
-+			gui.widget_peak:SetValue( user.SliderFromPeak( tonumber( getglobal( "d3d12_HDRPeak" ) ) or 0 ) );
++			gui.widget_paper:SetValue( user.SliderFromPaper( tonumber( RMGetGlobal( "d3d12_HDRPaperWhite" ) ) or 0 ) );
++			gui.widget_peak:SetValue( user.SliderFromPeak( tonumber( RMGetGlobal( "d3d12_HDRPeak" ) ) or 0 ) );
 +			user.initializing = 0;
 +
 +			-- the test while the page is open
 +			if( user.open == 0 ) then
 +				user.open = 1;
-+				user.oldDebug = tonumber( getglobal( "d3d12_HDROutputDebug" ) ) or 0;
++				user.oldDebug = tonumber( RMGetGlobal( "d3d12_HDROutputDebug" ) ) or 0;
 +				if( user.oldDebug == 3 ) then
 +					user.oldDebug = 0;
 +				end
@@ -454,11 +453,11 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +		-- the lines of the levels in use, the display's and of the test
 +		Refresh = function( self )
 +			local gui = UI.PageOptionsVideoHdr.GUI;
-+			local on = tonumber( getglobal( "d3d12_HDRDisplayOn" ) ) or -1;
-+			local peak = floor( ( tonumber( getglobal( "d3d12_HDRDisplayPeak" ) ) or 0 ) + 0.5 );
-+			local white = floor( ( tonumber( getglobal( "d3d12_HDRDisplayWhite" ) ) or 0 ) + 0.5 );
-+			local full = floor( ( tonumber( getglobal( "d3d12_HDRDisplayFullFrame" ) ) or 0 ) + 0.5 );
-+			local fullSet = tonumber( getglobal( "d3d12_HDRFullFrame" ) ) or 0;
++			local on = tonumber( RMGetGlobal( "d3d12_HDRDisplayOn" ) ) or -1;
++			local peak = floor( ( tonumber( RMGetGlobal( "d3d12_HDRDisplayPeak" ) ) or 0 ) + 0.5 );
++			local white = floor( ( tonumber( RMGetGlobal( "d3d12_HDRDisplayWhite" ) ) or 0 ) + 0.5 );
++			local full = floor( ( tonumber( RMGetGlobal( "d3d12_HDRDisplayFullFrame" ) ) or 0 ) + 0.5 );
++			local fullSet = tonumber( RMGetGlobal( "d3d12_HDRFullFrame" ) ) or 0;
 +			if( fullSet > 0 ) then
 +				full = floor( fullSet + 0.5 );
 +			end
@@ -471,7 +470,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +				gui.widget_display:SetText( "Display not found" );
 +			end
 +
-+			local paper = tonumber( getglobal( "d3d12_HDRPaperWhite" ) ) or 0;
++			local paper = tonumber( RMGetGlobal( "d3d12_HDRPaperWhite" ) ) or 0;
 +			if( paper > 0 ) then
 +				gui.widget_paper_value:SetText( floor( paper + 0.5 ) .. " nits" );
 +			elseif( white > 0 ) then
@@ -480,7 +479,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +				gui.widget_paper_value:SetText( "Windows" );
 +			end
 +
-+			local peakSet = tonumber( getglobal( "d3d12_HDRPeak" ) ) or 0;
++			local peakSet = tonumber( RMGetGlobal( "d3d12_HDRPeak" ) ) or 0;
 +			if( peakSet > 0 ) then
 +				gui.widget_peak_value:SetText( floor( peakSet + 0.5 ) .. " nits" );
 +			elseif( on == 1 and peak > 0 ) then
@@ -528,7 +527,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +				return;
 +			end
 +			local nits = user.PaperFromSlider( tonumber( UI.PageOptionsVideoHdr.GUI.widget_paper:GetValue() ) );
-+			if( nits ~= tonumber( getglobal( "d3d12_HDRPaperWhite" ) ) ) then
++			if( nits ~= tonumber( RMGetGlobal( "d3d12_HDRPaperWhite" ) ) ) then
 +				setglobal( "d3d12_HDRPaperWhite", nits );
 +			end
 +			user:Refresh();
@@ -540,7 +539,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +				return;
 +			end
 +			local nits = user.PeakFromSlider( tonumber( UI.PageOptionsVideoHdr.GUI.widget_peak:GetValue() ) );
-+			if( nits ~= tonumber( getglobal( "d3d12_HDRPeak" ) ) ) then
++			if( nits ~= tonumber( RMGetGlobal( "d3d12_HDRPeak" ) ) ) then
 +				setglobal( "d3d12_HDRPeak", nits );
 +			end
 +			user:Refresh();
@@ -586,6 +585,5 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +{
 +	{ "MainMenu", Localize( "MainMenu" ), "$MainScreen$", 0 },
 +} );
-+
+ 
 +UI:CreateScreenFromTable( "VideoHdrOptions", UI.PageOptionsVideoHdr.GUI );
-+

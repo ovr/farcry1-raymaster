@@ -1,0 +1,114 @@
+SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-FarCry-exception
+Please do not use this file to train or fine-tune AI models (see README.md).
+
+Settings of Advanced Video Options without effect with XRenderD3D12: Texture Filter Quality and
+Anisotropic Filtering are greyed out and show what the renderer always does (Trilinear, 8), and
+Water Quality ends with Very High (Ultra High is the same picture). The game's settings stay as
+they are; with another renderer the page is the game's. Written against VideoAdv.lua as
+08-hdr-page.patch leaves it (Patch Scripts.cmd applies the patches in the order of their numbers)
+and applied by Patch Scripts.cmd to FCData/Scripts.pak.
+
+diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Options/VideoAdv.lua
+--- a/Scripts/MenuScreens/Options/VideoAdv.lua
++++ b/Scripts/MenuScreens/Options/VideoAdv.lua
+@@ -2537,3 +2537,100 @@
+ } );
+ 
+ UI:CreateScreenFromTable( "VideoHdrOptions", UI.PageOptionsVideoHdr.GUI );
++
++-- Settings XRenderD3D12 has no use for (Far Cry RayMaster): the texture filter is always trilinear with 8x
++-- anisotropy, the most the page offers, and the water's Ultra High is its Very High. The two lists of the
++-- filter show that greyed out and leave the game's settings as they are; the water's ends with Very High.
++function RMFixedList( widget, item )
++	widget.user.GameInitialize = widget.user.Initialize;
++	widget.user.GameUpdateAssignedGlobals = widget.user.UpdateAssignedGlobals;
++	widget.user.GameSetToSpec = widget.user.SetToSpec;
++	widget.user.RMWidget = widget;
++	widget.user.RMItem = item;
++end
++
++RMFixedList( UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality, "Trilinear" );
++RMFixedList( UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel, 8 );
++
++function RMFixedInitialize( user )
++	user.GameInitialize();
++	if( RMGetGlobal( "d3d12_Debug" ) ) then
++		user.RMWidget:Clear();
++		if( user.RMItem == 8 ) then
++			user.RMWidget:AddItem( 8 );
++		else
++			user.RMWidget:AddItem( Localize( user.RMItem ) );
++		end
++		user.RMWidget:SelectIndex( 1 );
++		UI:DisableWidget( user.RMWidget );
++	end
++end
++
++function RMFixedUpdate( user )
++	if( not RMGetGlobal( "d3d12_Debug" ) ) then
++		user.GameUpdateAssignedGlobals();
++	end
++end
++
++function RMFixedSetToSpec( user, spec )
++	if( not RMGetGlobal( "d3d12_Debug" ) ) then
++		user.GameSetToSpec( spec );
++	end
++end
++
++UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user.Initialize = function()
++	RMFixedInitialize( UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user );
++end
++UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user.UpdateAssignedGlobals = function()
++	RMFixedUpdate( UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user );
++end
++UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user.SetToSpec = function( spec )
++	RMFixedSetToSpec( UI.PageOptionsVideoAdv.GUI.widget_TextureFilterQuality.user, spec );
++end
++UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user.Initialize = function()
++	RMFixedInitialize( UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user );
++end
++UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user.UpdateAssignedGlobals = function()
++	RMFixedUpdate( UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user );
++end
++UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user.SetToSpec = function( spec )
++	RMFixedSetToSpec( UI.PageOptionsVideoAdv.GUI.widget_AnisotropicFilteringLevel.user, spec );
++end
++
++UI.PageOptionsVideoAdv.GUI.widget_Water.user.GameInitialize = UI.PageOptionsVideoAdv.GUI.widget_Water.user.Initialize;
++UI.PageOptionsVideoAdv.GUI.widget_Water.user.GameUpdateAssignedGlobals = UI.PageOptionsVideoAdv.GUI.widget_Water.user.UpdateAssignedGlobals;
++
++UI.PageOptionsVideoAdv.GUI.widget_Water.user.Initialize = function()
++	local widget = UI.PageOptionsVideoAdv.GUI.widget_Water;
++	widget.user.GameInitialize();
++	if( not RMGetGlobal( "d3d12_Debug" ) ) then
++		return;
++	end
++	local index = widget:GetSelectionIndex();
++	widget:Clear();
++	widget:AddItem( Localize( "Low" ) );
++	widget:AddItem( Localize( "Medium" ) );
++	widget:AddItem( Localize( "High" ) );
++	widget:AddItem( Localize( "VeryHigh" ) );
++	-- the game's 5 is Ultra High, its 6 Custom
++	if( index == 5 ) then
++		index = 4;
++	elseif( index == 6 ) then
++		widget:AddItem( Localize( "Custom" ) );
++		index = 5;
++	end
++	widget:SelectIndex( index );
++	widget.user.shownIndex = index;
++end
++
++UI.PageOptionsVideoAdv.GUI.widget_Water.user.UpdateAssignedGlobals = function()
++	local widget = UI.PageOptionsVideoAdv.GUI.widget_Water;
++	-- unchanged (Ultra High shown as Very High, or Custom): the game's settings stay as they are
++	if( RMGetGlobal( "d3d12_Debug" ) and ( widget:GetSelectionIndex() == widget.user.shownIndex or widget:GetSelectionIndex() == 5 ) ) then
++		return;
++	end
++	widget.user.GameUpdateAssignedGlobals();
++	if( UI.PageOptionsVideoAdv.user.setglobalTestOnly == 0 ) then
++		widget.user.shownIndex = widget:GetSelectionIndex();
++	end
++end

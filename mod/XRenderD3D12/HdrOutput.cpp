@@ -46,6 +46,11 @@
 //	the HDR mode switched off in Windows, or the window on a display in
 //	SDR, and it is SDR again (the log says why).
 //
+//	The menu's Gamma, Brightness and Contrast (DisplayGamma.h) come last:
+//	in the output pass, or in SDR in a pass of their own over the frame,
+//	only when they change it. Screenshots, the demos' frames and videos are
+//	without them, as with the original's gamma ramp of the display.
+//
 //	XRenderD3D12_ReadFrameHdr10 (for the demos' HDR10 videos) runs the
 //	output pass in HDR10 into a target of its own and reads it back; from
 //	its first call on the highlight layer is kept whatever the display
@@ -60,6 +65,7 @@
 #include "D3D12Descriptors.h"
 #include "D3D12Pipeline.h"
 #include "D3D12Compute.h"
+#include "DisplayGamma.h"
 
 namespace
 {
@@ -381,11 +387,53 @@ SDrawConstants CD3D12Renderer::HdrOutputConstants(EDisplayOutput Output) const
   return dc;
 }
 
+bool CD3D12Renderer::SetGammaConstants(SDrawConstants &dc)
+{
+  static const char *const s_Names[4] = { "r_Gamma", "r_Brightness", "r_Contrast", "r_NoHWGamma" };
+  for (int i = 0; i < 4; i++)
+  {
+    if (!m_HdrOut.pGamma[i] && !(m_HdrOut.pGamma[i] = iConsole->GetCVar(s_Names[i])))
+      return false;
+  }
+  const SDisplayGamma g = SDisplayGamma::Make(m_HdrOut.pGamma[0]->GetFVal(), m_HdrOut.pGamma[1]->GetFVal(), m_HdrOut.pGamma[2]->GetFVal());
+  if (g.IsNeutral() || m_HdrOut.pGamma[3]->GetIVal() != 0)
+    return false;
+  dc.nFlags |= HDR_DISPLAY_GAMMA;
+  Set4(dc.vParams3, g.fExponent, g.fSlope, g.fCentre, 0);
+  return true;
+}
+
+void CD3D12Renderer::DrawSdrGamma()
+{
+  SDrawConstants dc = DefaultDrawConstants();
+  dc.nFlags = 0;
+  if (!SetGammaConstants(dc))
+    return;
+  GpuSection("gamma");
+  ID3D12Resource *pFrame = m_pDevice->BeginSdrOutput();
+  if (!pFrame)
+    return;
+  if (pFrame != m_HdrOut.pGammaFrame.Get())
+  {
+    if (m_HdrOut.nGammaSRV >= 0)
+      m_pDescriptors->FreeSRV(m_HdrOut.nGammaSRV);
+    m_HdrOut.pGammaFrame = pFrame;
+    m_HdrOut.nGammaSRV = m_pDescriptors->AllocSRV(pFrame, nullptr);
+  }
+  dc.nTex0 = m_HdrOut.nGammaSRV >= 0 ? (uint32)m_HdrOut.nGammaSRV : D3D12_SRV_WHITE;
+  DrawHdrFullScreen(dc, 1, PIPELINE_COLOR_BGRA8);
+}
+
 void CD3D12Renderer::DrawHdrOutput()
 {
   FUNCTION_PROFILER(iSystem, PROFILE_RENDERER);
   const EDisplayOutput Output = m_pDevice->GetOutput();
-  if (Output == EDisplayOutput::Sdr || !m_pDevice->HasLayer() || !UpdateLayerSRVs())
+  if (Output == EDisplayOutput::Sdr)
+  {
+    DrawSdrGamma();
+    return;
+  }
+  if (!m_pDevice->HasLayer() || !UpdateLayerSRVs())
     return;
   GpuSection("hdr output");
   m_pDevice->BeginOutput();
@@ -393,7 +441,9 @@ void CD3D12Renderer::DrawHdrOutput()
   LimitFrameAverage("hdr output");
   if (WantHdrStats())
     DispatchHdrOutputStats(false);
-  DrawHdrFullScreen(HdrOutputConstants(Output), 1, Output == EDisplayOutput::Hdr10 ? PIPELINE_COLOR_HDR10 : PIPELINE_COLOR_HDR);
+  SDrawConstants dc = HdrOutputConstants(Output);
+  SetGammaConstants(dc);
+  DrawHdrFullScreen(dc, 1, Output == EDisplayOutput::Hdr10 ? PIPELINE_COLOR_HDR10 : PIPELINE_COLOR_HDR);
 }
 
 void CD3D12Renderer::DumpHdrOutput()
@@ -487,13 +537,14 @@ void CD3D12Renderer::ReleaseHdrOutput()
   ReleaseFrameAverage();
   if (m_pDescriptors)
   {
-    for (int *pSRV : { &m_HdrOut.nFrameSRV, &m_HdrOut.nHighlightSRV })
+    for (int *pSRV : { &m_HdrOut.nFrameSRV, &m_HdrOut.nHighlightSRV, &m_HdrOut.nGammaSRV })
     {
       if (*pSRV >= 0)
         m_pDescriptors->FreeSRV(*pSRV);
       *pSRV = -1;
     }
   }
+  m_HdrOut.pGammaFrame.Reset();
   m_HdrOut.pFrame.Reset();
   m_HdrOut.pHighlight.Reset();
   if (m_pUpload)

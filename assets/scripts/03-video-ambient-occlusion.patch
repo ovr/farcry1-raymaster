@@ -11,7 +11,8 @@ FCData/Scripts.pak.
 diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Options/VideoAdv.lua
 --- a/Scripts/MenuScreens/Options/VideoAdv.lua
 +++ b/Scripts/MenuScreens/Options/VideoAdv.lua
-@@ -34,5 +34,6 @@
+@@ -33,7 +33,8 @@
+ 		-- definition of "Back" button (takes user to back to basic video menu)
  		widget_back =
  		{
 -			left = 208, top = 142 + 318 - 34,
@@ -19,10 +20,11 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +			left = 200,
  			width = 160,
  			skin = UI.skins.BottomMenuButton,
+ 			bordersides = "lrtb",
 @@ -451,6 +452,33 @@
  			},
  		},
-
+ 
 +		-- Ambient occlusion (Far Cry RayMaster), in the row of the Basic Video Options button (in the
 +		-- bar of Apply now): the screen space ambient occlusion of XRenderD3D12 (code below
 +		-- CreateScreenFromTable).
@@ -53,10 +55,10 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
  		-- definition of "Lighting Quality" combo box
  	--	widget_HDR_Text =
  	--	{
-@@ -720,6 +748,52 @@
+@@ -730,6 +758,52 @@
  	end
  end
-
+ 
 +-- Ambient occlusion (Far Cry RayMaster): d3d12_AO, XRenderD3D12's screen space ambient occlusion,
 +-- which darkens corners, creases and the ground under and between objects: None, GTAO (Intel
 +-- XeGTAO) or CACAO (AMD FidelityFX CACAO). The renderer reads it every frame, so it needs no
@@ -69,7 +71,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	widget:AddItem( "GTAO" );
 +	widget:AddItem( "CACAO" );
 +
-+	local ao = getglobal( "d3d12_AO" );
++	local ao = RMGetGlobal( "d3d12_AO" );
 +	local index = 1;
 +	if( ao ) then
 +		ao = strlower( ao );
@@ -93,7 +95,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMAO;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's setting stays as it is
-+	if( not getglobal( "d3d12_AO" ) or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_AO" ) or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	local names = { "none", "gtao", "cacao" };

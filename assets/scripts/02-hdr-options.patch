@@ -73,10 +73,20 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
  		-- definition of "Lighting Quality" combo box
  	--	widget_HDR_Text =
  	--	{
-@@ -563,6 +619,107 @@
+@@ -563,6 +619,117 @@
  -- and create screen from table
  UI:CreateScreenFromTable( "VideoAdvOptions", UI.PageOptionsVideoAdv.GUI );
  
++-- The value of a variable of XRenderD3D12 (Far Cry RayMaster), nil with another renderer. system.cfg
++-- keeps the renderer's variables, so they are there with any renderer after it; d3d12_HDROutputState,
++-- which only the running renderer makes, is not kept.
++function RMGetGlobal( name )
++	if( getglobal( "d3d12_HDROutputState" ) ) then
++		return getglobal( name );
++	end
++	return nil;
++end
++
 +-- HDR (Far Cry RayMaster): the list sets r_HDRRendering and, while it is on, d3d12_ToneMap, the
 +-- tone map of XRenderD3D12's HDR pipeline: None (no HDR), Soft (4, the neutral one: the game's
 +-- picture, what is brighter than white rolled off smoothly, its hue kept), ACES, AgX. The renderer reads
@@ -91,7 +101,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	widget:AddItem( "AgX" );
 +
 +	local hdr = tonumber( getglobal( "r_HDRRendering" ) ) or 0;
-+	local tonemap = tonumber( getglobal( "d3d12_ToneMap" ) );
++	local tonemap = tonumber( RMGetGlobal( "d3d12_ToneMap" ) );
 +	local index = 1;
 +	if( hdr ~= 0 and tonemap ) then
 +		-- Soft: the neutral tone map 4, also 0 and 1 (the clamp, the old soft shoulder: the console's)
@@ -114,7 +124,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMHdr;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's settings stay as they are
-+	if( not getglobal( "d3d12_ToneMap" ) or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_ToneMap" ) or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	if( index == 1 ) then
@@ -141,7 +151,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	widget:AddItem( "HDR10" );
 +	widget:AddItem( "scRGB" );
 +
-+	local output = tonumber( getglobal( "d3d12_HDROutput" ) );
++	local output = tonumber( RMGetGlobal( "d3d12_HDROutput" ) );
 +	local index = 1;
 +	if( output and output >= 1 and output <= 2 ) then
 +		index = output + 1;
@@ -161,7 +171,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput;
 +	local hdr = UI.PageOptionsVideoAdv.GUI.widget_RMHdr;
 +	local index = widget:GetSelectionIndex();
-+	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and getglobal( "d3d12_ToneMap" ) ) then
++	if( index ~= 1 and index ~= widget.user.shownIndex and hdr:GetSelectionIndex() == 1 and RMGetGlobal( "d3d12_ToneMap" ) ) then
 +		hdr:SelectIndex( 2 );
 +	end
 +end
@@ -169,7 +179,7 @@ diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Opti
 +UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput.user.UpdateAssignedGlobals = function()
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMHdrOutput;
 +	local index = widget:GetSelectionIndex();
-+	if( not getglobal( "d3d12_HDROutput" ) or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_HDROutput" ) or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	UI.PageOptionsVideoAdv.user:SetGlobal( "d3d12_HDROutput", index - 1 );

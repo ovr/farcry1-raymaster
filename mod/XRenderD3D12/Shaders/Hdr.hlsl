@@ -96,6 +96,10 @@
 //	                  1 / the frame's size; tex2 the
 //	                  frame average limit's (FrameAverage.hlsl, 1 x 1: x the
 //	                  factor of what the layer adds, white: none)
+//	  HDR_DISPLAY_GAMMA tex0 the frame: its colours through the menu's Gamma,
+//	                  Brightness and Contrast (DisplayGamma.h): vParams3.x
+//	                  the exponent, y the slope, z the centre; dithered. With
+//	                  HDR_OUTPUT the frame's colours before their light
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -480,6 +484,19 @@ bool PageTest(float2 vPixel, float4 vRect, float fPaper, float fPeak, out float 
   return true;
 }
 
+//! The menu's Gamma, Brightness and Contrast (DisplayGamma.h).
+float3 DisplayGamma(float3 c)
+{
+  return saturate((pow(saturate(c), g_DrawExt.vParams3.x) - 0.5) * g_DrawExt.vParams3.y + g_DrawExt.vParams3.z);
+}
+
+//! HDR_DISPLAY_GAMMA alone: an SDR frame, dithered (a steep curve parts the 8-bit steps of the shadows into bands).
+float4 GammaOutput(float2 vPixel)
+{
+  // Another place of the pattern than the resolve's: the two roundings stay apart.
+  return float4(DisplayGamma(g_Textures[g_Draw.nTex0].Load(int3(vPixel, 0)).rgb) + Dither8(vPixel + float2(47, 17)), 1);
+}
+
 float4 Output(float2 vPixel)
 {
   float3 f = g_Textures[g_Draw.nTex0].Load(int3(vPixel, 0)).rgb;
@@ -491,7 +508,7 @@ float4 Output(float2 vPixel)
   if (fLimit < 1)
     vRatio = 1 + (vRatio - 1) * fLimit;
   float fPaper = g_DrawExt.vParams0.x, fPeak = g_DrawExt.vParams0.y;
-  float3 vLight = Decode(f);
+  float3 vLight = Decode(HasFlag(HDR_DISPLAY_GAMMA) ? DisplayGamma(f) : f);
   int nDebug = (int)g_DrawExt.vParams0.w;
   // The HDR page's test: grey at its light in nits, the peak's square above the peak.
   float fTest;
@@ -535,6 +552,8 @@ float4 PSMain(SHdrOutput In) : SV_Target
 {
   if (HasFlag(HDR_OUTPUT))
     return Output(In.vPos.xy);
+  if (HasFlag(HDR_DISPLAY_GAMMA))
+    return GammaOutput(In.vPos.xy);
   if (HasFlag(HDR_LUMINANCE))
     return MeterLuminance(In.vPos.xy);
   if (HasFlag(HDR_REDUCE))

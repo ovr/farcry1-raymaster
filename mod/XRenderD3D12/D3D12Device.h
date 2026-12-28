@@ -205,6 +205,9 @@ public:
   //! The output pass: the frame target a shader resource, the swap chain's buffer bound (full
   //! viewport, no depth). EndFrame then presents it.
   void BeginOutput();
+  //! The same with an SDR swap chain, for a pass over the finished frame (the menu's gamma): the frame target, or without
+  //! the layer a copy of the frame, a shader resource. nullptr: there is none. ReadBackBuffer between frames reads it.
+  ID3D12Resource *BeginSdrOutput();
   D3D12_CPU_DESCRIPTOR_HANDLE GetDSV() const;
   //! Sets the back buffer and the depth buffer as render targets, the full viewport and scissor
   //! (ends drawing off screen); between BeginScene and EndScene the scene targets instead.
@@ -631,6 +634,10 @@ private:
   CD3D12Resource m_pFrame, m_pHighlight;            //!< CreateLayer (their states kept by the tracker)
   bool m_bHighlightBound = false;                   //!< BindHighlight
   bool m_bOutput = false;                           //!< BeginOutput .. EndFrame
+  //! The swap chain's buffer bound over the whole screen for the frame's last pass.
+  void BindSwapBuffer();
+  CD3D12Resource m_pSdrFrame;                       //!< BeginSdrOutput's copy of the frame
+  bool m_bSdrFrame = false;                         //!< it holds the last frame as it was drawn
   SDisplayInfo m_Display;
   DisplayPoll::SLast m_DisplayLast;                 //!< m_Display's lookup: done, stale, its monitor, GetTickCount64 when
   DisplayPoll::SRefused m_OutputRefused;            //!< SetOutput

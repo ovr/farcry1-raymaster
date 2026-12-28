@@ -1960,8 +1960,12 @@ public:
   bool UpdateLayerSRVs();
   //! The output pass's constants (Hdr.hlsl, HDR_OUTPUT) for Output.
   SDrawConstants HdrOutputConstants(EDisplayOutput Output) const;
-  //! Before EndFrame with an HDR output: the frame and its highlights into the swap chain's buffer.
+  //! Before EndFrame with an HDR output: the frame and its highlights into the swap chain's buffer; in SDR the frame
+  //! through the menu's gamma (DrawSdrGamma).
   void DrawHdrOutput();
+  //! HDR_DISPLAY_GAMMA and its curve (r_Gamma, r_Brightness, r_Contrast; DisplayGamma.h) into dc; false: they change nothing.
+  bool SetGammaConstants(SDrawConstants &dc);
+  void DrawSdrGamma();
   //! The frame dump's line (and the share of the frame the highlight layer has the scene of).
   void DumpHdrOutput();
   void ReleaseHdrOutput();
@@ -1992,6 +1996,9 @@ public:
     std::vector<uint8> Pixels;              //!< its pixels read back
     ComPtr<ID3D12Resource> pFrame, pHighlight;   //!< the device's the SRVs are of
     int nFrameSRV = -1, nHighlightSRV = -1;
+    ComPtr<ID3D12Resource> pGammaFrame;     //!< the frame DrawSdrGamma's SRV is of
+    int nGammaSRV = -1;
+    ICVar *pGamma[4] = {};                  //!< r_Gamma, r_Brightness, r_Contrast, r_NoHWGamma
     float fFrameAverage = 0;                //!< the frame average limit in use (nits; 0: none)
     CD3D12Resource pFallWords;              //!< its sums and its factor (Shaders/FrameAverage.hlsl, XR_FALL_*), a raw UAV
     CD3D12Texture *pFall = nullptr;         //!< its 1 x 1 target (R32G32B32A32_FLOAT: x the factor)
