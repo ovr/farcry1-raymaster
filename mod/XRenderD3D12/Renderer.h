@@ -30,8 +30,10 @@
 #include "AmbientOcclusion.h"
 #include "Shaders/Constants.h"
 #include "WakeBodies.h"
+#include "SpriteOrder.h"
 #include "DrawDistance.h"
 #include "DrawExt.h"
+#include <array>
 #include <optional>
 
 struct SRaySunConstants;
@@ -476,8 +478,6 @@ public:
   float m_fDepthMin = 0, m_fDepthMax = 1;   //!< viewport depth range of the next draws
   bool m_bItemScissor = false;              //!< the scissor rectangle of the object being drawn
   bool m_bNoDepthWrite = false;             //!< the draws write no depth (DrawItems: the bodies the water looks past, d3d12_UnderwaterBodies)
-  std::vector<float> m_SpriteDist;          //!< DrawSprites: each sprite's squared distance from the camera (d3d12_SpriteSort)
-  std::vector<int> m_SpriteOrder;           //!< DrawSprites: the order to draw the sprites in (SpriteOrder.h)
   RECT m_ItemScissor = {};
   bool m_bTargetRect = false;               //!< drawing off screen: the viewport is m_TargetRect, not the whole target
   RECT m_TargetRect = {};
@@ -552,8 +552,10 @@ public:
   CTexture *GetEnvCubeMap(SRenderShaderResources *pRes);
   //! The sky box and layers of a CRESky element drawn with a sky shader (CShaderManager::FindSky).
   void DrawSkyItem(const SRenderItem &it);
-  //! The particle sprites of the scene (EF_AddSpriteToScene).
-  void DrawSprites();
+  //! The particle sprites of the scene (EF_AddSpriteToScene): their order among the blended objects (d3d12_SpriteSort).
+  void SortSprites(SpriteOrder::SRun &Run) const;
+  //! Those from Order.nNext up to nEnd.
+  void DrawSprites(SpriteOrder::SRun &Order, int nEnd);
   //! d3d12_DumpFrame: one line per render item, then one per draw with what the draw got.
   void DumpItem(int nIndex, const SRenderItem &it, int eList);
   void DumpDraw(const SDrawConstants &dc, const SPipelineKey &Key, const CTexture *pTex);
@@ -1077,6 +1079,11 @@ public:
   //! The part of the main view's target (left, top, right, bottom in its pixels) that the glass of a
   //! scope shows (ScopeLens, General.hlsl); false when its vertices are not all in front of the camera.
   bool ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldViewProj, int Rect[4]) const;
+  //! An element's vertices on the screen (least x, y, greatest x, y; -1 to 1); none when one is not in front of the camera.
+  //! pWorldZ: the first one's height, also then.
+  static std::optional<std::array<float, 4>> ScreenBounds(const SRenderItem &it, const Matrix44 &WorldViewProj, float *pWorldZ = nullptr);
+  //! Before a water volume is drawn: the scene's copy again where a water drawn before it shows through it.
+  void CopyWaterUnderVolume(const SRenderItem &it, const Matrix44 &WorldViewProj);
   //! Before the main view is drawn (Items: its render items): with r_WaterReflections and an
   //! ocean surface among the items, the scene mirrored in the water plane into m_pReflectionColor,
   //! when the last one is out of date (r_WaterUpdate*): the 3D engine renders it with
@@ -1178,6 +1185,13 @@ public:
   int m_nSceneColorSRV = -1, m_nSceneDepthSRV = -1;   //!< the texture table indices of the copy made last
   int m_nSceneTileSRV = -1;                 //!< the depth tiles of m_pSceneCopy, -1 until built for it
   bool m_bSceneCopied = false;              //!< the copies hold the current list's scene
+  struct SWaterRect
+  {
+    RECT Rect;
+    float fZ;
+  };
+  std::vector<SWaterRect> m_WaterRects;     //!< the water volumes the current list has drawn, on the screen
+  bool m_bSceneCopyOld = false;             //!< the list's copy is from before its water: the heat haze renews its colour
   CTexture *m_pBeachTexture = nullptr;      //!< textures/wave1 (one reference)
   CTexture *m_pBeachWetTexture = nullptr;   //!< textures/water2 (one reference)
   CTexture *m_pBeachBumpTexture = nullptr;  //!< textures/fire_noise as a normal map (one reference)
@@ -2382,7 +2396,7 @@ public:
   static inline int CV_d3d12_VolumetricLightCover = 1;    //!< 1: the blended draws by the camera cover the volumetric light behind them (Volumetric.cpp; 0: the frames before)
   static inline int CV_d3d12_FogVolumeDepth = 0;          //!< 1: the floor seen through a water volume's surface in at least the fog of its depth there (FogVolume.h; 0: the original's look)
   static inline int CV_d3d12_UnderwaterBodies = 1;        //!< 1: the characters under the ocean (the fish) drawn last without the depth: the water looks past them (UnderwaterBody.h; 0: the frames before)
-  static inline int CV_d3d12_SpriteSort = 1;              //!< 1: the particles drawn back to front by their distance (SpriteOrder.h; 0: in the engine's order, the frames before)
+  static inline int CV_d3d12_SpriteSort = 2;              //!< 2: the particles back to front among the blended objects, 1: in one block before them, 0: that in the engine's order (SpriteOrder.h)
   static inline int CV_d3d12_DecalAddOpacity = 1;         //!< 1: TemplDecalAdd with a material opacity below 1 blended by its alpha times it (Draw3D.cpp; 0: added, the frames before)
   static inline int CV_d3d12_UpscaleHdr = 1;              //!< with r_HDRRendering: 1 the upscaler gets the scene's light, tone mapped after it; 0 the
                                             //!< scene tone mapped at the render size (as up to step 259)

@@ -448,11 +448,11 @@ void CD3D12Renderer::RegisterVariables()
                      "longer lays white foam in the shape of a fish swimming just under the surface (Steam's night sea) and their colour "
                      "fades by the water down to that floor (the original's fog volume pass hides them); not with the path tracer; "
                      "0: drawn as the other surfaces (the frames before)");
-  iConsole->Register("d3d12_SpriteSort", &CV_d3d12_SpriteSort, 1, 0,
-                     "1: the particles (smoke, fire, sparks, heat haze) drawn back to front by the distance of each one's centre "
-                     "from the camera, as the original sorts them: Volcano's smoke over the lava stays the same from frame to frame; "
-                     "0: in the order the engine adds them (the frames before: a heat haze drawn after a nearer smoke wiped it out, "
-                     "the smoke a step brighter at each burst of new particles, every 5 frames)");
+  iConsole->Register("d3d12_SpriteSort", &CV_d3d12_SpriteSort, 2, 0,
+                     "2: the particles (smoke, fire, sparks, heat haze) drawn back to front by the distance of each one's centre "
+                     "from the camera, among the other blended objects (a far pane of glass no longer lies over the smoke before it); "
+                     "1: all of them before those objects; 0: that in the order the engine adds them (a heat haze drawn after a nearer "
+                     "smoke wiped it out, the smoke a step brighter at each burst of new particles, every 5 frames)");
   iConsole->Register("d3d12_DecalAddOpacity", &CV_d3d12_DecalAddOpacity, 1, 0,
                      "1: an added decal (TemplDecalAdd) whose material's opacity is below 1 laid over the frame by its texture's "
                      "alpha times the opacity instead, as the original draws it: Research's cave cobwebs (opacity 0.99) thin "

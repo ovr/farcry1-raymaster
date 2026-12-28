@@ -205,6 +205,9 @@ bool CD3D12Renderer::SetupHeatHazeDraw(SPipelineKey &Key, SDrawConstants &dc)
     m_pHazeBump = m_pTextures->LoadTexture("textures/waterbump", 0, 0, eTT_Bumpmap, -1, -1, -1, 0);
   if (!m_pHazeMask || !m_pHazeBump || (!m_bSceneCopied && !CopySceneForWater()))
     return false;
+  // Without the water in it the haze would show the sea's floor through the sea.
+  if (m_bSceneCopyOld && m_pSceneCopy && m_pDevice->CopyTargets(m_pSceneCopy->pColor.Get(), nullptr))
+    m_bSceneCopyOld = false;
   // The particles' alpha from their vertices (the particle system's), the scene's colour as it is
   // (RefrColor 1 1 1; their HeatMoveSpeed is 0: the ripple moves with the particles).
   dc.nFlags = DF_VCOLOR;

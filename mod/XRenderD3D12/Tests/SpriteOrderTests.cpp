@@ -63,6 +63,31 @@ XR_TEST(SpriteOrder_BackToFront)
   CHECK(Order.empty());
 }
 
+// Why: all particles were one block before the blended objects (a far pane of glass drawn over the smoke before it), and
+// before the water once a plant under it was in the list (the sea drawn over a smoke in front of it).
+XR_TEST(SpriteOrder_AmongObjects)
+{
+  // Smoke at 60, 40, 20 and 5 m, bubbles under the sea at 50 and 10 m.
+  const std::vector<float> Dist2 = { 3600, 2500, 1600, 400, 100, 25 };
+  const std::vector<char> Past = { 0, 1, 0, 0, 1, 0 };
+  std::vector<int> Order;
+  SpriteOrder::BackToFront(Dist2, true, Order);
+  const int nPast = SpriteOrder::PastFirst(Past, Order);
+  CHECK(nPast == 2);
+  CHECK(Order == std::vector<int>({ 1, 4, 0, 2, 3, 5 }));
+  // A plant under the sea at 30 m: the bubble at 50 m before it, never a smoke.
+  CHECK(SpriteOrder::FartherEnd(Dist2, Order, 0, nPast, 30) == 1);
+  CHECK(SpriteOrder::FartherEnd(Dist2, Order, 0, nPast, 1) == 2);
+  // Panes above it at 45 and 20 m: the smoke at 60 m, then at 40 m; one at the pane's own distance after it.
+  int n = SpriteOrder::FartherEnd(Dist2, Order, nPast, 6, 45);
+  CHECK(n == 3);
+  n = SpriteOrder::FartherEnd(Dist2, Order, n, 6, 20);
+  CHECK(n == 4);
+  // A farther pane later (another part of the list) takes nothing back.
+  CHECK(SpriteOrder::FartherEnd(Dist2, Order, n, 6, 100) == 4);
+  CHECK(SpriteOrder::FartherEnd(Dist2, Order, 6, 6, 0) == 6);
+}
+
 // Why: a blended part sorted by its object's origin (d3d12_BlendSortObject) took a world space part's (its object at the
 // level's origin, hundreds of metres away) for the farthest of all: a near decal drawn first, the smoke behind it over it.
 XR_TEST(BlendOrder_OriginByBox)

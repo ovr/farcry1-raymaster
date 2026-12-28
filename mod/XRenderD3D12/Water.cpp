@@ -477,23 +477,28 @@ bool CD3D12Renderer::SetupScopeLensDraw(SPipelineKey &Key, SDrawConstants &dc, c
   return true;
 }
 
-bool CD3D12Renderer::ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldViewProj, int Rect[4]) const
+std::optional<std::array<float, 4>> CD3D12Renderer::ScreenBounds(const SRenderItem &it, const Matrix44 &WorldViewProj, float *pWorldZ)
 {
-  // The glass's vertices on the screen.
   const CREOcLeaf *pLeaf = it.pRE && it.pRE->m_Type == eDATA_OcLeaf ? static_cast<const CREOcLeaf *>(it.pRE) : nullptr;
   const CMatInfo *pChunk = pLeaf ? pLeaf->m_pChunk : nullptr;
   const CLeafBuffer *pVC = pLeaf && pLeaf->m_pBuffer ? pLeaf->m_pBuffer->GetVertexContainer() : nullptr;
   if (!pChunk || !pVC)
-    return false;
+    return {};
   const CVertexBuffer *pVB = pVC->m_pSecVertBuffer && pVC->m_pSecVertBuffer->m_VS[VSF_GENERAL].m_VData ? pVC->m_pSecVertBuffer : pVC->m_pVertexBuffer;
   if (!pVB || !pVB->m_VS[VSF_GENERAL].m_VData)
-    return false;
+    return {};
   const int nStride = CD3D12Pipeline::GetVertexSize(pVB->m_vertexformat);
   const int nFirst = std::max(pChunk->nFirstVertId, 0);
   const int nEnd = std::min(nFirst + pChunk->nNumVerts, pVB->m_NumVerts);
   if (nStride < (int)sizeof(Vec3) || nFirst >= nEnd)
-    return false;
+    return {};
   const byte *pData = (const byte *)pVB->m_VS[VSF_GENERAL].m_VData;
+  if (pWorldZ)
+  {
+    const Vec3 &p = *(const Vec3 *)(pData + (size_t)nFirst * nStride);
+    const float *w = it.pObj->m_Matrix.data;
+    *pWorldZ = p.x * w[2] + p.y * w[6] + p.z * w[10] + w[14];
+  }
   const float *m = WorldViewProj.data;
   float Min[2] = { 1e30f, 1e30f }, Max[2] = { -1e30f, -1e30f };
   for (int i = nFirst; i < nEnd; i++)
@@ -501,7 +506,7 @@ bool CD3D12Renderer::ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldV
     const Vec3 &p = *(const Vec3 *)(pData + (size_t)i * nStride);
     const float fW = p.x * m[3] + p.y * m[7] + p.z * m[11] + m[15];
     if (fW <= 1e-4f)
-      return false;
+      return {};
     for (int c = 0; c < 2; c++)
     {
       const float v = (p.x * m[c] + p.y * m[4 + c] + p.z * m[8 + c] + m[12 + c]) / fW;
@@ -509,6 +514,14 @@ bool CD3D12Renderer::ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldV
       Max[c] = std::max(Max[c], v);
     }
   }
+  return std::array{ Min[0], Min[1], Max[0], Max[1] };
+}
+
+bool CD3D12Renderer::ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldViewProj, int Rect[4]) const
+{
+  const std::optional<std::array<float, 4>> Bounds = ScreenBounds(it, WorldViewProj);
+  if (!Bounds)
+    return false;
   // A pixel shows the scene at SCOPE_LENS_FIELD times its offset from the middle of the glass, which
   // is on the glass, from the middle of the screen (in the frame's pixels, as the shader's); that in
   // the target's pixels, with the texels next to it that a bilinear sample reads.
@@ -516,7 +529,7 @@ bool CD3D12Renderer::ScopeLensRect(const SRenderItem &it, const Matrix44 &WorldV
   if (m_pDevice->IsInScene())
     GetSceneScale(sx, sy);
   const float Screen[2] = { std::max(m_Viewport[2], 1) * sx, std::max(m_Viewport[3], 1) * sy };
-  const float fSize = std::max((Max[0] - Min[0]) * 0.5f * Screen[0], (Max[1] - Min[1]) * 0.5f * Screen[1]);
+  const float fSize = std::max(((*Bounds)[2] - (*Bounds)[0]) * 0.5f * Screen[0], ((*Bounds)[3] - (*Bounds)[1]) * 0.5f * Screen[1]);
   const float fReach = SCOPE_LENS_FIELD * SCOPE_LENS_REACH * fSize + SCOPE_LENS_MARGIN;
   const int Size[2] = { m_pDevice->GetMainWidth(), m_pDevice->GetMainHeight() };
   for (int c = 0; c < 2; c++)
@@ -1000,12 +1013,43 @@ void CD3D12Renderer::ReleaseWaterReflection()
   m_bReflectionValid = false;
 }
 
+void CD3D12Renderer::CopyWaterUnderVolume(const SRenderItem &it, const Matrix44 &WorldViewProj)
+{
+  const int w = m_pDevice->GetMainWidth(), h = m_pDevice->GetMainHeight();
+  SWaterRect r = { { 0, 0, w, h }, FLT_MAX };
+  // Without its vertices its height is unknown: neither renews the copy nor is waited for.
+  const std::optional<std::array<float, 4>> Bounds = ScreenBounds(it, WorldViewProj, &r.fZ);
+  if (Bounds)
+    r.Rect = { std::clamp((int)floorf(((*Bounds)[0] * 0.5f + 0.5f) * w), 0, w), std::clamp((int)floorf((0.5f - (*Bounds)[3] * 0.5f) * h), 0, h),
+               std::clamp((int)ceilf(((*Bounds)[2] * 0.5f + 0.5f) * w), 0, w), std::clamp((int)ceilf((0.5f - (*Bounds)[1] * 0.5f) * h), 0, h) };
+  else if (r.fZ == FLT_MAX)
+    return;
+  RECT Under = {};
+  for (const SWaterRect &Drawn : m_WaterRects)
+  {
+    // Only a surface on the other side of this one shows through it; volumes side by side lie at one height.
+    const bool bBeyond = m_Camera.GetPos().z > r.fZ ? Drawn.fZ < r.fZ - 0.05f : Drawn.fZ > r.fZ + 0.05f;
+    RECT Both;
+    if (bBeyond && IntersectRect(&Both, &Drawn.Rect, &r.Rect))
+      UnionRect(&Under, &Under, &Both);
+  }
+  m_WaterRects.push_back(r);
+  if (IsRectEmpty(&Under) || !m_pSceneCopy)
+    return;
+  const D3D12_BOX Box = { (UINT)Under.left, (UINT)Under.top, 0, (UINT)Under.right, (UINT)Under.bottom, 1 };
+  m_pDevice->CopyTargets(m_pSceneCopy->pColor.Get(), nullptr, &Box);
+  if (m_pFrameDump)
+    fprintf(m_pFrameDump.get(), "    the scene's copy again under this water: %ld,%ld to %ld,%ld\n", Under.left, Under.top, Under.right, Under.bottom);
+}
+
 bool CD3D12Renderer::SetupWaterDraw(SPipelineKey &Key, SDrawConstants &dc, const SRenderItem &it)
 {
   // In an environment cube only the ocean, with no copy of the face: the scene behind it at the far
   // plane, so that it is deep water (its fog volume's colour) reflecting the sky.
   if (m_bEnvCubePass ? !IsOcean(it) : !m_bSceneCopied && !CopySceneForWater())
     return false;
+  if (!m_bEnvCubePass && !IsOcean(it))
+    CopyWaterUnderVolume(it, *reinterpret_cast<const Matrix44 *>(dc.mWorldViewProj));
   Key.nProgram = eD3D12P_Water;
   Key.nState = 0;               // depth tested, no depth writes, replaces the pixel
   Key.nCull = R_CULL_NONE;      // seen from above and below
