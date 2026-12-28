@@ -187,10 +187,21 @@ CD3D12Renderer::SShadowMap *CD3D12Renderer::FindShadowMap(const void *pFrustum)
   return &It->second;
 }
 
+int CD3D12Renderer::ShadowMapSize(const void *pFrustum) const
+{
+  // d3d12_ShadowMapSize, else the frustum's size; a power of two.
+  int nWanted = CV_d3d12_ShadowMapSize > 0 ? CV_d3d12_ShadowMapSize : At<int>(pFrustum, nBin64Offset_ShadowMapFrustum_Size);
+  nWanted = std::clamp(nWanted, SHADOW_MAP_MIN_SIZE, SHADOW_MAP_MAX_SIZE);
+  int nSize = SHADOW_MAP_MIN_SIZE;
+  while (nSize * 2 <= nWanted)
+    nSize *= 2;
+  return nSize;
+}
+
 CD3D12Renderer::SShadowMap *CD3D12Renderer::FindDrawnShadowMap(const void *pFrustum)
 {
   SShadowMap *pMap = FindShadowMap(pFrustum);
-  if (!pMap || At<int>(pFrustum, nBin64Offset_ShadowMapFrustum_Drawn) != 1 || (pMap->bEntities && pMap->nDrawnFrame != m_nFrames))
+  if (!pMap || pMap->nSize != ShadowMapSize(pFrustum) || At<int>(pFrustum, nBin64Offset_ShadowMapFrustum_Drawn) != 1 || (pMap->bEntities && pMap->nDrawnFrame != m_nFrames))
     return nullptr;
   return pMap;
 }
@@ -202,6 +213,8 @@ void CD3D12Renderer::UpdateShadowMaps()
   m_FrameCasterLists.clear();
   m_FrameCasterLists.swap(m_ShadowCasterLists);
   const std::vector<const void *> &Lists = m_FrameCasterLists;
+  if (!CV_d3d12_Shadows)
+    FreeShadowMaps();
   if (!CV_d3d12_Shadows || m_bShadowMapPass || m_bSpritePass || m_bReflectionPass || !m_pDevice || !m_pDescriptors || !m_pScene ||
       !EnsureFrame())
     return;
@@ -308,13 +321,8 @@ bool CD3D12Renderer::DrawShadowMap(void *pFrustum, const Vec3 &vOrigin)
   const float fFov = At<float>(pFrustum, nBin64Offset_ShadowMapFrustum_Fov) * (gf_PI / 180.0f);
   const float rWidth = fFov > 0 ? std::max(d * tanf(fFov * 0.5f), r) : r;
 
-  // The map: d3d12_ShadowMapSize, else the frustum's size; a power of two. An entity's map is
-  // drawn into the one it had in the last frame.
-  int nWanted = CV_d3d12_ShadowMapSize > 0 ? CV_d3d12_ShadowMapSize : At<int>(pFrustum, nBin64Offset_ShadowMapFrustum_Size);
-  nWanted = std::clamp(nWanted, SHADOW_MAP_MIN_SIZE, SHADOW_MAP_MAX_SIZE);
-  int nSize = SHADOW_MAP_MIN_SIZE;
-  while (nSize * 2 <= nWanted)
-    nSize *= 2;
+  // An entity's map is drawn into the one it had in the last frame.
+  const int nSize = ShadowMapSize(pFrustum);
   int nID = At<int>(pFrustum, nBin64Offset_ShadowMapFrustum_DepthTexID);
   SShadowMap *pMap = FindShadowMap(pFrustum);
   if (pMap && pMap->nSize != nSize)
@@ -671,7 +679,7 @@ void CD3D12Renderer::SpareShadowMap(SShadowMap &Map)
   Map = SShadowMap();
 }
 
-void CD3D12Renderer::ReleaseShadowMaps()
+void CD3D12Renderer::FreeShadowMaps()
 {
   for (auto &[nID, Map] : m_ShadowMaps)
     FreeShadowMap(Map);
@@ -679,6 +687,11 @@ void CD3D12Renderer::ReleaseShadowMaps()
   for (SShadowMap &Map : m_SpareShadowMaps)
     FreeShadowMap(Map);
   m_SpareShadowMaps.clear();
+}
+
+void CD3D12Renderer::ReleaseShadowMaps()
+{
+  FreeShadowMaps();
   m_ShadowCasterLists.clear();
   m_FrameCasterLists.clear();
 }

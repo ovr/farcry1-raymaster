@@ -294,10 +294,11 @@ bool CD3D12Renderer::LimitFrameAverage(const char *szSection)
   m_pDescriptors->WriteSRV(nTable, pFrame, nullptr);
   m_pDescriptors->WriteSRV(nTable + 1, pHighlight, nullptr);
 
-  // Without the frame just before (the first, the output off), the factor at once.
+  // Without the frame just before (the first, the output off) or after a cut, the factor at once.
+  const bool bCut = m_nCutFrame >= 0 && m_nFrames - m_nCutFrame <= 1;
   SFrameAverageConstants fc = {};
   Set4(fc.vSize, (float)w, (float)h, 1.0f / w, 1.0f / h);
-  Set4(fc.vParams, o.fPaperWhite, o.fPeak, o.fFrameAverage / o.fPaperWhite, o.nFallFrame != m_nFrames - 1 ? 1.0f : 0.0f);
+  Set4(fc.vParams, o.fPaperWhite, o.fPeak, o.fFrameAverage / o.fPaperWhite, bCut || o.nFallFrame != m_nFrames - 1 ? 1.0f : 0.0f);
   const float fFrameTime = iTimer ? std::clamp(iTimer->GetFrameTime(), 0.0f, 1.0f) : 0.02f;
   Set4(fc.vSteps, fFrameTime / FALL_DOWN_SECONDS, fFrameTime / FALL_UP_SECONDS, 0, 0);
   const UINT nStride = (UINT)std::max((long)ceilf(sqrtf((float)w * h / FALL_SAMPLES)), 1L);

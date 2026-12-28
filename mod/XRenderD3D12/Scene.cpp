@@ -736,6 +736,7 @@ void CScene::EndEf3D(int nFlags)
   if (m_nDrawing == 1)
   {
     g_pRenderer->GpuSection("sun shadows");
+    g_pRenderer->UpdateShadowTint({ s.Items.data(), (size_t)nItems });
     g_pRenderer->UpdateSunCascades({ s.Items.data(), (size_t)nItems });
     g_pRenderer->UpdateRayBehind();
   }
@@ -758,7 +759,7 @@ void CScene::EndEf3D(int nFlags)
         // The main view's targets first: the ambient light's target and the passes over the depth
         // buffer take the scene's (with an upscaler or the path tracer, its scene targets).
         g_pRenderer->BeginScene3D();
-        g_pRenderer->BeginAOTarget(s.Items.data(), nItems);
+        g_pRenderer->BeginAOTarget();
         if (m_nDrawing == 1)
         {
           // Traced in the lists: the water, and the reflections of cube maps by rays (WantsRaySurfaces) and

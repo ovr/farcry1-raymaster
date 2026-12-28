@@ -248,8 +248,12 @@ bool CD3D12Renderer::MakeOcean(float fWind)
   SD3D12SubData Sub[XR_OCEAN_CASCADES];
   for (int c = 0; c < XR_OCEAN_CASCADES; c++)
     Sub[c] = { Sea.Cascades[c].H0.data(), (uint32)(XR_OCEAN_SIZE * 4 * sizeof(float)) };
+  // Another wind: the frame before may still read the table written below.
   if (o.pH0)
+  {
+    m_pDevice->WaitForGPU();
     m_pUpload->ReleaseTexture(o.pH0);
+  }
   o.pH0 = m_pUpload->CreateTexture(XR_OCEAN_SIZE, XR_OCEAN_SIZE, 1, FIELDS_FORMAT, false, Sub, XR_OCEAN_CASCADES);
   if (!o.pH0)
     return false;
@@ -334,9 +338,12 @@ void CD3D12Renderer::UpdateOcean(std::span<const SRenderItem> Items)
     Set4(oc.vFoamCascades[c], bBreaks ? 1 + fSigma * o.fWhitecapZ[c] : -1.0f, bBreaks ? 1 / ((float)OceanSpectrum::FOAM_RAMP * fSigma) : 0.0f,
          fSince > 0 ? (float)OceanSpectrum::FoamSpreadShare(c, std::min(fSince, 60.0)) : 0.0f, 0);
   }
+  // The main view's sun from its scene: m_SunDir is still that of the last nested scene (a shadow map's has none).
+  Vec3 vSun = m_pScene && m_pScene->GetSun() ? m_pScene->GetSunDirection() : Vec3(0, 0, 1);
+  vSun.Normalize();
   // The caustics: towards the sun, the slopes as drawn (d3d12_WaterSlope's scale; the bump amounts at their default),
   // each caustics cascade's four depths.
-  Set4(oc.vSun, m_SunDir[0], m_SunDir[1], m_SunDir[2], SeaScale(CV_d3d12_WaterSlope, o.fSlopeRMS));
+  Set4(oc.vSun, vSun.x, vSun.y, vSun.z, SeaScale(CV_d3d12_WaterSlope, o.fSlopeRMS));
   for (int c = 0; c < XR_CAUSTICS_CASCADES; c++)
   {
     const float d = (float)OceanSpectrum::CAUSTICS_DEPTH[c];
@@ -370,9 +377,11 @@ void CD3D12Renderer::UpdateOcean(std::span<const SRenderItem> Items)
   m_pCompute->Dispatch(pList, eD3D12K_OceanMips, CB.nGPU, Table(3, false), Table(3, true), 1, 1, C);
   // The caustics (d3d12_WaterCaustics) when the frame draws them or a view from under the water (the light in it,
   // Underwater.cpp), in daylight: from the waves' level 0 at the frame's time, their mip levels as the waves'.
-  const bool bCaustics = CV_d3d12_WaterCaustics > 0 && CV_d3d12_Caustics && m_SunDir[2] > 0 &&
+  const bool bCaustics = CV_d3d12_WaterCaustics > 0 && CV_d3d12_Caustics && vSun.z > 0 &&
                          (m_bUnderwater || m_bUnderLine ||
                           std::any_of(Items.begin(), Items.end(), [](const SRenderItem &it) { return it.eDrawClass == eDC_Caustics; }));
+  if (bCaustics && m_pFrameDump)
+    fprintf(m_pFrameDump.get(), "ocean caustics: towards the sun (%.3f %.3f %.3f)\n", vSun.x, vSun.y, vSun.z);
   if (bCaustics)
   {
     ID3D12Resource *pCaustics = o.pCaustics->m_pResource;

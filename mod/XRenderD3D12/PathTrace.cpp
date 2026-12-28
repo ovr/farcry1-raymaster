@@ -202,6 +202,9 @@ void CD3D12Renderer::UpdatePathLights(std::span<CDLight *const> Lights)
   m_PathTrace.bNoHdrLogged = bNoHdr;
   // The vegetation without the light baked into its vertex colours while the path tracer lights it.
   Geometry::SetUnlitVegetation(WantsPathTracing());
+  // Switched off, its targets, history, cache and NRD give their memory back (over 1 GB at 4K).
+  if (!WantsPathTracing() && !WantsPathDebug() && m_PathTrace.pAlbedo)
+    ReleasePathTargets();
   if (!(WantsPathTracing() || WantsPathDebug()) || !m_pUpload || m_PathTrace.nLightsFrame == m_nFrames)
     return;
   m_PathTrace.nLightsFrame = m_nFrames;
@@ -544,6 +547,13 @@ bool CD3D12Renderer::UpdatePathKernels(int w, int h)
   return true;
 }
 
+void CD3D12Renderer::WritePathTraceUAV(int nSlot, ID3D12Resource *pResource, const D3D12_UNORDERED_ACCESS_VIEW_DESC &View)
+{
+  // The table stays the same one: the frame before may still read it.
+  m_pDevice->WaitForGPU();
+  m_pDescriptors->WriteUAV(m_PathTrace.nTables[PATH_TABLE_TRACE] + nSlot, pResource, &View);
+}
+
 bool CD3D12Renderer::UpdatePathNrd(int w, int h)
 {
   SPathTraceState &s = m_PathTrace;
@@ -599,7 +609,7 @@ bool CD3D12Renderer::UpdatePathNrd(int w, int h)
   D3D12_UNORDERED_ACCESS_VIEW_DESC View = {};
   View.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
   View.Format = PATH_HIT_FORMAT;
-  m_pDescriptors->WriteUAV(s.nTables[PATH_TABLE_TRACE] + 2, s.pHitDistance->m_pResource, &View);
+  WritePathTraceUAV(2, s.pHitDistance->m_pResource, View);
   s.nNrdFrame = -1;
   return true;
 }
@@ -612,7 +622,7 @@ void CD3D12Renderer::ReleasePathNrd()
     D3D12_UNORDERED_ACCESS_VIEW_DESC View = {};
     View.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
     View.Format = PATH_HIT_FORMAT;
-    m_pDescriptors->WriteUAV(s.nTables[PATH_TABLE_TRACE] + 2, nullptr, &View);
+    WritePathTraceUAV(2, nullptr, View);
   }
   for (CD3D12Texture **pp : { &s.pHitDistance, &s.pNrdIn[0], &s.pNrdIn[1], &s.pNrdIn[2], &s.pNrdIn[3], &s.pNrdOut })
   {
@@ -657,7 +667,7 @@ bool CD3D12Renderer::UpdatePathCache()
     View.Format = DXGI_FORMAT_R32_TYPELESS;
     View.Buffer.NumElements = XR_PT_CACHE_BYTES / 4;
     View.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
-    m_pDescriptors->WriteUAV(s.nTables[PATH_TABLE_TRACE] + 3, s.pCache.Get(), &View);
+    WritePathTraceUAV(3, s.pCache.Get(), View);
     s.nCacheTable = s.nTables[PATH_TABLE_TRACE];
   }
   return true;
@@ -671,7 +681,7 @@ void CD3D12Renderer::ReleasePathCache()
     D3D12_UNORDERED_ACCESS_VIEW_DESC View = {};
     View.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
     View.Format = PATH_LIGHT_FORMAT;
-    m_pDescriptors->WriteUAV(s.nCacheTable + 3, nullptr, &View);
+    WritePathTraceUAV(3, nullptr, View);
   }
   s.nCacheTable = -1;
   s.nCacheFrame = -1;
@@ -683,6 +693,12 @@ void CD3D12Renderer::ReleasePathCache()
 void CD3D12Renderer::ReleasePathKernels()
 {
   SPathTraceState &s = m_PathTrace;
+  // The tables first: freed by the frame's fence as they are, the frame before may still read them.
+  if (m_pDescriptors)
+    for (int nTable : s.nTables)
+      if (nTable >= 0)
+        m_pDescriptors->FreeRange(nTable, CD3D12Compute::COMPUTE_UAVS);
+  std::fill(std::begin(s.nTables), std::end(s.nTables), -1);
   ReleasePathNrd();
   ReleasePathCache();
   s.bCacheFailed = false;
@@ -695,15 +711,11 @@ void CD3D12Renderer::ReleasePathKernels()
   }
   if (m_pDescriptors)
   {
-    for (int &nTable : s.nTables)
-      if (nTable >= 0)
-        m_pDescriptors->FreeRange(nTable, CD3D12Compute::COMPUTE_UAVS);
     if (s.nDepthSRV >= 0)
       m_pDescriptors->FreeSRV(s.nDepthSRV);
     if (s.nVelocitySRV >= 0)
       m_pDescriptors->FreeSRV(s.nVelocitySRV);
   }
-  std::fill(std::begin(s.nTables), std::end(s.nTables), -1);
   s.nDepthSRV = -1;
   s.pDepth.Reset();
   s.nVelocitySRV = -1;
@@ -774,6 +786,8 @@ void CD3D12Renderer::DrawPathTrace()
   const bool bDenoise = !bReference && _stricmp(szDenoiser, "none") != 0;
   // NRD in real time, where it is built in and available; otherwise simple.
   const bool bNrd = bDenoise && !_stricmp(szDenoiser, "nrd") && UpdatePathNrd(w, h);
+  if (!bNrd && s.pNrdOut)
+    ReleasePathNrd();
   // The radiance cache in real time, where the paths bounce (its buffer let go with d3d12_PTCache 0).
   if (!CV_d3d12_PTCache && s.pCache)
     ReleasePathCache();
