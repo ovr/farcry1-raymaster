@@ -40,6 +40,7 @@ Details: [Window and full screen](mod/XRenderD3D12/README.md#window-and-full-scr
 | `r_Height` | the game's | yes | Its height |
 | `r_Fullscreen` | the game's | yes | 1 full screen, 0 a window |
 | `r_VSync` | `0` | yes | Vertical sync (Video Options), applied in a game too |
+| `d3d12_LowLatency` | `1` | yes | With `r_VSync 1` the game waits for the display before a frame instead of queuing finished ones: less input lag; 0 not |
 | `cl_fov` | `0` | yes | The field of view across the screen in degrees; 0 automatic: the view up and down of a 4:3 screen (`assets/scripts/01-field-of-view.patch`) |
 
 ### Upscaling and anti-aliasing
@@ -369,6 +370,7 @@ Details: [HDR](mod/XRenderD3D12/README.md#hdr).
 | Variable | Default | Saved | What it does |
 |---|---|---|---|
 | `d3d12_BloomThreshold` | `1` | yes | The light above which the bloom starts |
+| `d3d12_Dither` | `1` | yes | The picture dithered where it is rounded to 8 bits, against bands in smooth skies and fog; 0 not |
 | `d3d12_ExposureHigh` | `0.95` | yes | The automatic exposure's meter: the share of the bright spots it leaves out |
 | `d3d12_ExposureHighlights` | `0.9` | yes | The meter: the percentile of the sky kept at the tone map's knee |
 | `d3d12_ExposureLow` | `0.05` | yes | The meter: the share of the dark corners it leaves out |

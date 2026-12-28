@@ -184,7 +184,8 @@ public:
   //! The swap chain's output (its format and colour space; HDR10's metadata from fPeakNits and
   //! fFrameAverageNits) and, with bLayer, the frame target and the highlight layer (HdrOutput.cpp;
   //! always with an HDR output). Outside a frame; waits for the GPU. False when the swap chain
-  //! cannot show the output's colour space: it stays SDR.
+  //! cannot show the output's colour space: it stays SDR, and that output is not tried again on
+  //! this monitor until SDR was wanted.
   bool SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits, float fFrameAverageNits);
   EDisplayOutput GetOutput() const { return m_Output; }
   //! With the highlight layer the back buffer is the frame target (D3D12_BACKBUFFER_FORMAT, the
@@ -290,6 +291,8 @@ public:
     m_nBarrierBatchWanted = nBatch;
     m_bBarrierCheckWanted = bCheck;
   }
+  //! d3d12_LowLatency (WaitFrameLatency).
+  void SetLowLatency(bool bOn) { m_bLowLatency = bOn; }
   //! The barriers the last frame gave (its ResourceBarrier calls, those after work, the barriers by kind).
   const Barriers::SStats &GetBarrierStats() const { return m_LastBarrierStats; }
 
@@ -593,7 +596,12 @@ private:
   //! Waits on the CPU until pFence reached nValue (10 s at most, logged).
   void WaitForValue(ID3D12Fence *pFence, uint64 nValue);
   //! GetDisplayInfo's lookup: m_Display from the output of hMonitor (its description, Windows' SDR white level).
+  UINT SwapChainFlags() const;
+  //! After a Present with VSync waits until fewer than D3D12_FRAMES frames are queued for the display: the game's next
+  //! frame, its input first, then starts as late as it can (SetLowLatency).
+  void WaitFrameLatency(bool bVSync);
   void LookUpDisplay(HMONITOR hMonitor);
+  bool LookUpDisplay(HMONITOR hMonitor, IDXGIAdapter1 *pAdapter);
 
   ComPtr<IDXGIFactory4> m_pFactory;
   UINT m_nFactoryFlags = 0;
@@ -611,6 +619,9 @@ private:
   const char *m_szDredSection = nullptr;            //!< the frame list's last marker (DredMarker)
   std::vector<std::pair<const char *, std::vector<uint64>>> m_DredMarkers;   //!< the markers' encoded blobs (DredMarker)
   bool m_bTearing = false;
+  HANDLE m_hFrameLatency = nullptr;                 //!< WaitFrameLatency
+  int m_nPresentsOpen = 0;                          //!< frames presented whose turn of m_hFrameLatency was not taken
+  bool m_bLowLatency = true;                        //!< SetLowLatency
   HWND m_hWnd = nullptr;
 
   EDisplayOutput m_Output = EDisplayOutput::Sdr;    //!< SetOutput
@@ -622,6 +633,7 @@ private:
   bool m_bOutput = false;                           //!< BeginOutput .. EndFrame
   SDisplayInfo m_Display;
   DisplayPoll::SLast m_DisplayLast;                 //!< m_Display's lookup: done, stale, its monitor, GetTickCount64 when
+  DisplayPoll::SRefused m_OutputRefused;            //!< SetOutput
   bool m_bDisplayAppActive = true;                  //!< SetAppActive
   uint32 m_nDisplayLookups = 0;                     //!< GetDisplayLookups
   double m_fDisplayLookupMs = 0;                    //!< GetDisplayLookupMs

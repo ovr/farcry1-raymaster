@@ -14,6 +14,7 @@
 //	the game). With the game in the foreground nothing else; in the
 //	background once a second, so that a display beside the Settings
 //	window follows the slider.
+//	Also the HDR output that the swap chain refused (SRefused).
 //	The unit tests (DisplayTests.cpp) hold it to that.
 //
 //////////////////////////////////////////////////////////////////////
@@ -45,6 +46,17 @@ namespace DisplayPoll
       return true;
     return !bAppActive && nNowMs - Last.nTimeMs >= BACKGROUND_MS;
   }
+
+  //! The HDR output that the swap chain refused on a monitor (CD3D12Device::SetOutput). It is wanted every frame, and
+  //! each try waits for the GPU and makes the frame's targets anew: tried again only on another monitor, or after SDR
+  //! was wanted (the option turned off, the display out of its HDR mode).
+  struct SRefused
+  {
+    int nOutput = 0;          //!< EDisplayOutput; 0: none
+    uintptr_t nMonitor = 0;
+
+    bool Is(int nWanted, uintptr_t nOn) const { return nWanted && nWanted == nOutput && nOn == nMonitor; }
+  };
 }
 
 #endif

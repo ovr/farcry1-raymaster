@@ -166,7 +166,7 @@ typedef float float4x4_t[16];
 #define HDR_ADAPT           0x00000004  //!< the exposure (EV) towards the meter's (tex0, 1 x 1) from the one before (tex1)
 #define HDR_BLOOM_DOWN      0x00000008  //!< the bloom's next level: 13 taps of tex0
 #define HDR_BLOOM_PREFILTER 0x00000010  //!< with HDR_BLOOM_DOWN: from the scene, exposed, the fireflies tamed, above the threshold
-#define HDR_BLOOM_UP        0x00000020  //!< the smaller level tex0 through a 3x3 tent, added to the target
+#define HDR_BLOOM_UP        0x00000020  //!< the smaller level tex0 through a 3x3 tent times vParams1.x, added to the target
 #define HDR_RESOLVE         0x00000040  //!< the scene tex0 exposed, with the bloom tex1, tone mapped to the display
 #define HDR_OUTPUT          0x00000080  //!< the frame tex0 with the highlight layer tex1 for an HDR swap chain (HdrOutput.cpp)
 #define HDR_VOLUMETRIC      0x00000100  //!< with HDR_RESOLVE or HDR_SCENE_LIGHT: the scene's light through the volumetric light (Volumetric.cpp): tex4 its froxels, tex5 the depth

@@ -197,11 +197,14 @@ bool CD3D12Device::Init(HWND hWnd, int nWidth, int nHeight, int nDebug, int nDre
   SwapDesc.Scaling = DXGI_SCALING_STRETCH;
   SwapDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
   SwapDesc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-  SwapDesc.Flags = m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+  SwapDesc.Flags = SwapChainFlags();
   ComPtr<IDXGISwapChain1> pSwapChain1;
   if (Failed(m_pFactory->CreateSwapChainForHwnd(m_pQueue.Get(), hWnd, &SwapDesc, nullptr, nullptr, &pSwapChain1), "CreateSwapChainForHwnd")
     || Failed(pSwapChain1.As(&m_pSwapChain), "IDXGISwapChain3"))
     return false;
+  m_pSwapChain->SetMaximumFrameLatency(D3D12_FRAMES);
+  m_hFrameLatency = m_pSwapChain->GetFrameLatencyWaitableObject();
+  m_nPresentsOpen = 0;
   // The window is the engine's: no DXGI full screen switch on Alt+Enter.
   m_pFactory->MakeWindowAssociation(hWnd, DXGI_MWA_NO_ALT_ENTER);
 
@@ -402,6 +405,11 @@ void CD3D12Device::Shutdown()
   }
   m_pRTVHeap.Reset();
   m_pDSVHeap.Reset();
+  if (m_hFrameLatency)
+  {
+    CloseHandle(m_hFrameLatency);
+    m_hFrameLatency = nullptr;
+  }
   m_pSwapChain.Reset();
   m_pQueue.Reset();
   LogDebugMessages();
@@ -428,7 +436,7 @@ bool CD3D12Device::Resize(int nWidth, int nHeight)
   ReleaseSceneTargets();
   SetHdrTarget(false);
   ReleaseSwapChainBuffers();
-  const UINT nFlags = m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+  const UINT nFlags = SwapChainFlags();
   bool bOk = !Failed(m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, nWidth, nHeight, m_SwapChainFormat, nFlags), "IDXGISwapChain::ResizeBuffers");
   if (bOk)
   {
@@ -1657,8 +1665,18 @@ void CD3D12Device::LookUpDisplay(HMONITOR hMonitor)
 {
   m_Display = SDisplayInfo();
   ComPtr<IDXGIAdapter1> pAdapter;
-  if (FAILED(m_pFactory->EnumAdapterByLuid(m_pDevice->GetAdapterLuid(), IID_PPV_ARGS(&pAdapter))))
+  if (SUCCEEDED(m_pFactory->EnumAdapterByLuid(m_pDevice->GetAdapterLuid(), IID_PPV_ARGS(&pAdapter))) && LookUpDisplay(hMonitor, pAdapter.Get()))
     return;
+  // The window's monitor on another adapter: a laptop's built-in display, a cable in the motherboard's port.
+  for (UINT i = 0; SUCCEEDED(m_pFactory->EnumAdapters1(i, &pAdapter)); i++)
+  {
+    if (LookUpDisplay(hMonitor, pAdapter.Get()))
+      return;
+  }
+}
+
+bool CD3D12Device::LookUpDisplay(HMONITOR hMonitor, IDXGIAdapter1 *pAdapter)
+{
   ComPtr<IDXGIOutput> pOutput;
   for (UINT i = 0; SUCCEEDED(pAdapter->EnumOutputs(i, &pOutput)); i++)
   {
@@ -1672,8 +1690,9 @@ void CD3D12Device::LookUpDisplay(HMONITOR hMonitor)
     m_Display.fMinNits = Desc.MinLuminance;
     m_Display.fSdrWhiteNits = SdrWhiteNits(Desc.DeviceName);
     WideCharToMultiByte(CP_UTF8, 0, Desc.DeviceName, -1, m_Display.szName, sizeof(m_Display.szName), nullptr, nullptr);
-    break;
+    return true;
   }
+  return false;
 }
 
 bool CD3D12Device::SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits, float fFrameAverageNits)
@@ -1681,6 +1700,11 @@ bool CD3D12Device::SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits
   if (!m_pSwapChain || m_bInFrame)
     return false;
   bLayer = bLayer || Output != EDisplayOutput::Sdr;
+  const bool bRefused = m_OutputRefused.Is((int)Output, m_DisplayLast.nMonitor);
+  if (bRefused)
+    Output = EDisplayOutput::Sdr;
+  else
+    m_OutputRefused = {};
   const DXGI_FORMAT Format = Output == EDisplayOutput::Hdr10 ? D3D12_HDR10_FORMAT : Output == EDisplayOutput::ScRgb ? D3D12_SCRGB_FORMAT : D3D12_BACKBUFFER_FORMAT;
   const DXGI_COLOR_SPACE_TYPE ColorSpace = Output == EDisplayOutput::Hdr10 ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 :
                                            Output == EDisplayOutput::ScRgb ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
@@ -1694,7 +1718,7 @@ bool CD3D12Device::SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits
     {
       const auto Resize = [this](DXGI_FORMAT f)
       {
-        return !Failed(m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, m_nWidth, m_nHeight, f, m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0),
+        return !Failed(m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, m_nWidth, m_nHeight, f, SwapChainFlags()),
                        "IDXGISwapChain::ResizeBuffers (output)");
       };
       UINT nSupport = 0;
@@ -1705,6 +1729,7 @@ bool CD3D12Device::SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits
       if (!bOk && Format != D3D12_BACKBUFFER_FORMAT)
       {
         // Back to SDR.
+        m_OutputRefused = { (int)Output, m_DisplayLast.nMonitor };
         Resize(D3D12_BACKBUFFER_FORMAT);
         m_pSwapChain->SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
         m_SwapChainFormat = D3D12_BACKBUFFER_FORMAT;
@@ -1744,7 +1769,7 @@ bool CD3D12Device::SetOutput(EDisplayOutput Output, bool bLayer, float fPeakNits
     else
       pSwapChain4->SetHDRMetaData(DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
   }
-  return bOk;
+  return bOk && !bRefused;
 }
 
 void CD3D12Device::OpenCmdList()
@@ -1877,6 +1902,7 @@ void CD3D12Device::EndFrame(bool bPresent, bool bVSync)
     FRAME_PROFILER("CD3D12Device::EndFrame:Present", iSystem, PROFILE_RENDERER);
     const double fStart = NowMs();
     hr = m_pSwapChain->Present(bVSync ? 1 : 0, !bVSync && m_bTearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    WaitFrameLatency(bVSync);
     m_fPresentMs = NowMs() - fStart;
   }
   // A removed device, whether the frame was presented or not (a demo's frames need not be).
@@ -1887,6 +1913,20 @@ void CD3D12Device::EndFrame(bool bPresent, bool bVSync)
   m_nFrameSlot = (m_nFrameSlot + 1) % D3D12_FRAMES;
   m_bInFrame = false;
   LogDebugMessages();
+}
+
+UINT CD3D12Device::SwapChainFlags() const
+{
+  return DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT | (m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
+}
+
+void CD3D12Device::WaitFrameLatency(bool bVSync)
+{
+  // The object counts the frames that left the queue: taken once for each frame presented, also without the wait, else
+  // the ones left over would let as many frames queue again once it waits.
+  m_nPresentsOpen++;
+  while (m_hFrameLatency && m_nPresentsOpen > 0 && WaitForSingleObject(m_hFrameLatency, bVSync && m_bLowLatency ? 100 : 0) == WAIT_OBJECT_0)
+    m_nPresentsOpen--;
 }
 
 ID3D12GraphicsCommandList4 *CD3D12Device::BeginAsyncCompute(const char *szSection)

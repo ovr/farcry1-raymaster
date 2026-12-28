@@ -104,6 +104,7 @@
 #include "HdrShared.hlsli"
 // NeutralToneMap
 #include "HdrToneMap.hlsli"
+#include "Dither.hlsli"
 
 struct SHdrOutput
 {
@@ -222,7 +223,7 @@ float4 BloomUp(float2 vPixel)
            SampleClamp(g_Draw.nTex0, vUV + float2(0, -t.y)).rgb + SampleClamp(g_Draw.nTex0, vUV + float2(0, t.y)).rgb) * 2;
   vSum += SampleClamp(g_Draw.nTex0, vUV - t).rgb + SampleClamp(g_Draw.nTex0, vUV + t).rgb +
           SampleClamp(g_Draw.nTex0, vUV + float2(-t.x, t.y)).rgb + SampleClamp(g_Draw.nTex0, vUV + float2(t.x, -t.y)).rgb;
-  return float4(vSum / 16, 1);
+  return float4(vSum / 16 * g_DrawExt.vParams1.x, 1);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -402,6 +403,8 @@ float4 Resolve(float2 vPixel, out float3 vRatio)
     vRatio = HighlightRatio(vLight, c, (int)g_DrawExt.vParams1.w, g_DrawExt.vParams2.x);
   if (g_DrawExt.vParams2.w > 0 && nDebug == 0)
     c = ColorLut(g_Draw.nTex3, c);
+  if (g_DrawExt.vParams0.w > 0 && nDebug == 0)
+    c = saturate(c + Dither8(vPixel));
   return float4(c, fAlpha);
 }
 
