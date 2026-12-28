@@ -219,8 +219,9 @@ float3 CosineDirection(float3 vN, float u, float v)
 }
 
 //! The radiance cache's light (PathCache.hlsli) where a path's last bounce ends at vPos, the face's normal vN: of a cell
-//! picked across the face at random (vCache.w cells at most from vPos); bFound false (and 0) where it has none yet.
-float3 PathCacheAt(float3 vPos, float3 vN, inout uint nSeed, out bool bFound)
+//! picked across the face at random (vCache.w cells at most from vPos); bFound false (and 0) where it has none yet, or its
+//! light is another scene's (bStale: CSCacheUpdate's in a frame the cache starts again, before CSCacheResolve clears it).
+float3 PathCacheAt(float3 vPos, float3 vN, bool bStale, inout uint nSeed, out bool bFound)
 {
   const float fSize = PathCacheCellSize(vPos, g_PT.vCache, g_PT.vCameraPos.xyz);
   const float3 vT = normalize(abs(vN.z) < 0.9 ? cross(vN, float3(0, 0, 1)) : cross(vN, float3(1, 0, 0)));
@@ -229,7 +230,7 @@ float3 PathCacheAt(float3 vPos, float3 vN, inout uint nSeed, out bool bFound)
   const float3 vAt = vPos + (u * vT + v * vB) * (fSize * g_PT.vCache.w);
   uint nEntry;
   bFound = false;
-  if (!PathCacheFind(PathCacheCellOf(vAt, vN, g_PT.vCache, g_PT.vCameraPos.xyz), nEntry))
+  if (bStale || !PathCacheFind(PathCacheCellOf(vAt, vN, g_PT.vCache, g_PT.vCameraPos.xyz), nEntry))
     return 0;
   const float4 vLight = PathCacheLight(nEntry);
   bFound = vLight.w > 0;
@@ -272,7 +273,8 @@ void CSTrace(uint3 vId : SV_DispatchThreadID)
     g_HitDistance[p] = 0;
     return;
   }
-  float3 vLight = PathSampleLamp(vPos, vN, vFace, P, nSeed, fPixel);
+  bool bLeaves = PathGBufferMaterial(vGBuffer) == XR_PT_MAT_VEGETATION + 1;
+  float3 vLight = PathSampleLamp(vPos, vN, vFace, P, nSeed, fPixel, RayPixelOffset(fPixel), bLeaves);
   // The game's ambient light the paths fill in with, at the point a ray leaves: the pixel's, then each hit's.
   float3 vFill = PathAmbientLight(g_Textures[g_PT.nTextures2.w].Load(int3(p, 0)).gba) * g_PT.vFill.x;
 
@@ -280,20 +282,22 @@ void CSTrace(uint3 vId : SV_DispatchThreadID)
   P.nMaxTests = g_PT.nPath.z;
   float3 vThrough = 1;
   float3 vOrigin = vPos, vNormal = vN, vFaceNormal = vFace;
-  float fWidth = fPixel;
-  bool bLeaves = PathGBufferMaterial(vGBuffer) == XR_PT_MAT_VEGETATION + 1;
+  // The ray cone's width, and how far off the surface the ray leaves: the pixel's point has the depth buffer's error.
+  float fWidth = fPixel, fOffset = 0.01 + fPixel;
   [loop]
   for (uint b = 0; b < g_PT.nPath.y; b++)
   {
     const float u = PathRandom(nSeed), v = PathRandom(nSeed);
-    const float3 vDir = CosineDirection(vNormal, u, v);
+    float3 vDir = CosineDirection(vNormal, u, v);
     if (bLeaves)
       vFaceNormal = PathLeafSide(vFaceNormal, vDir);
-    // Under the face (a normal map's normal leaning over): the path ends.
-    if (dot(vDir, vFaceNormal) <= 0)
-      break;
+    // Under the face (a normal map's normal leaning over): mirrored in it. Ended there, the path had no light, and steep
+    // normal maps some 3-7 % less than the light that comes to them.
+    const float fUnder = dot(vDir, vFaceNormal);
+    if (fUnder <= 0)
+      vDir -= 2 * fUnder * vFaceNormal;
     RayDesc Ray;
-    Ray.Origin = vOrigin + vFaceNormal * (0.01 + fWidth);
+    Ray.Origin = vOrigin + vFaceNormal * fOffset;
     Ray.Direction = vDir;
     Ray.TMin = 0.005;
     Ray.TMax = g_PT.vParams.x;
@@ -314,10 +318,10 @@ void CSTrace(uint3 vId : SV_DispatchThreadID)
     bool bCached = false;
     float3 vHitLight = 0;
     if (g_PT.nCache.x && b + 1 == g_PT.nPath.y)
-      vHitLight = PathCacheAt(H.vPos, H.vNormal, nSeed, bCached);
+      vHitLight = PathCacheAt(H.vPos, H.vNormal, false, nSeed, bCached);
     if (!bCached)
-      vHitLight = PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fHitWidth) +
-                  PathSampleLamp(H.vPos, H.vNormal, H.vFaceNormal, P, nSeed, fHitWidth);
+      vHitLight = PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fHitWidth, RAY_HIT_OFFSET) +
+                  PathSampleLamp(H.vPos, H.vNormal, H.vFaceNormal, P, nSeed, fHitWidth, RAY_HIT_OFFSET, H.nMaterial == XR_PT_MAT_VEGETATION);
     vLight += vThrough * (H.vEmission + H.vAlbedo * vHitLight);
     vThrough *= H.vAlbedo;
     // The reference's long paths: on with the chance of their light, made up for by it (Russian roulette).
@@ -335,6 +339,7 @@ void CSTrace(uint3 vId : SV_DispatchThreadID)
     vNormal = H.vNormal;
     vFaceNormal = H.vFaceNormal;
     fWidth = fHitWidth;
+    fOffset = RAY_HIT_OFFSET;
     bLeaves = false;
   }
   // In real time a sample's light at most: what a path rarely finds (a lamp by a bounce) would stay a blotch.
@@ -419,7 +424,8 @@ void CSFilter(uint3 vId : SV_DispatchThreadID)
     g_Out[p] = float4(0, 0, 0, 1);
     return;
   }
-  const float d = c.w;
+  // The depth buffer's depth, not the paths' half (a step of it tilted the face by tens of degrees among its neighbours').
+  const float d = ViewDepthOf(DepthAt(p));
   const float4 vGBuffer = GBufferNormalAt(p);
   const float3 vPos = PixelPos(p + 0.5, d);
   const float3 vN = PixelNormal(vGBuffer);
@@ -526,7 +532,8 @@ void CSSpecular(uint3 vId : SV_DispatchThreadID)
     if (max(vGives.r, max(vGives.g, vGives.b)) < SPECULAR_MIN)
       continue;
     float fHit;
-    vSpecular += vLamp * TraceLight(vPos, vFace, vToLight, fDistance, PathLampGap(L, P), P.nMask, d * g_PT.vParams.y, fHit, P.nMaxTests);
+    vSpecular += vLamp * TraceLight(vPos, PathLampSide(vFace, vN, vToLight, PathGBufferMaterial(vGBuffer) == XR_PT_MAT_VEGETATION + 1), vToLight,
+                                    fDistance, PathLampGap(L, P), P.nMask, d * g_PT.vParams.y, RayPixelOffset(d * g_PT.vParams.y), fHit, P.nMaxTests);
     nRays++;
   }
   g_Out[p] = float4(vColor * vSpecular, 0);
@@ -562,10 +569,11 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
   float3 vOrigin = vPos, vNormal = PixelNormal(vGBuffer), vFaceNormal = vFace;
   bool bLeaves = PathGBufferMaterial(vGBuffer) == XR_PT_MAT_VEGETATION + 1;
   float3 vFill = PathAmbientLight(g_Textures[g_PT.nTextures2.w].Load(int3(p, 0)).gba) * g_PT.vFill.x;
-  float fWidth = d * g_PT.vParams.y;
+  float fWidth = d * g_PT.vParams.y, fOffset = 0.01 + fWidth;
   // The sun through a leaf (its ray from the leaf's side towards the sun), as the paths go through it.
   const float3 vSunFace = bLeaves ? PathLeafSide(vFaceNormal, g_Frame.vSunDir.xyz) : vFaceNormal;
-  float3 vDirect = PathSun(vOrigin, vNormal, vSunFace, P, fWidth) + PathSampleLamp(vOrigin, vNormal, vFaceNormal, P, nSeed, fWidth);
+  float3 vDirect = PathSun(vOrigin, vNormal, vSunFace, P, fWidth, RayPixelOffset(fWidth)) +
+                   PathSampleLamp(vOrigin, vNormal, vFaceNormal, P, nSeed, fWidth, RayPixelOffset(fWidth), bLeaves);
   float3 vLast = 0;
   [loop]
   for (uint b = 0; b < CACHE_BOUNCES; b++)
@@ -579,7 +587,7 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
     if (dot(vDir, vFaceNormal) <= 0)
     {
       bool bFound;
-      vLast = PathCacheAt(vOrigin, vNormal, nSeed, bFound);
+      vLast = PathCacheAt(vOrigin, vNormal, g_PT.nCache.y != 0, nSeed, bFound);
       if (!bFound)
         vLast = vDirect;
       break;
@@ -590,7 +598,7 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
     Gives[b] = 0;
     Albedo[b] = 0;
     RayDesc Ray;
-    Ray.Origin = vOrigin + vFaceNormal * (0.01 + fWidth);
+    Ray.Origin = vOrigin + vFaceNormal * fOffset;
     Ray.Direction = vDir;
     Ray.TMin = 0.005;
     Ray.TMax = g_PT.vParams.x;
@@ -607,9 +615,9 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
     // The last hit: the cache's light comes to it, as to CSTrace's (where it has none, the sun's and a lamp's by rays).
     bool bFound = false;
     if (b + 1 == CACHE_BOUNCES)
-      vLast = PathCacheAt(H.vPos, H.vNormal, nSeed, bFound);
-    vDirect = bFound ? 0 : PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fHitWidth) +
-                           PathSampleLamp(H.vPos, H.vNormal, H.vFaceNormal, P, nSeed, fHitWidth);
+      vLast = PathCacheAt(H.vPos, H.vNormal, g_PT.nCache.y != 0, nSeed, bFound);
+    vDirect = bFound ? 0 : PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fHitWidth, RAY_HIT_OFFSET) +
+                           PathSampleLamp(H.vPos, H.vNormal, H.vFaceNormal, P, nSeed, fHitWidth, RAY_HIT_OFFSET, H.nMaterial == XR_PT_MAT_VEGETATION);
     if (b + 1 == CACHE_BOUNCES && !bFound)
       vLast = vDirect;
     vFill = H.vAmbient * g_PT.vFill.x;
@@ -617,6 +625,7 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
     vNormal = H.vNormal;
     vFaceNormal = H.vFaceNormal;
     fWidth = fHitWidth;
+    fOffset = RAY_HIT_OFFSET;
     bLeaves = false;
   }
   // Back from the last point: what comes to point b is what comes straight to it, what its ray's hit gives back of its
@@ -637,8 +646,15 @@ void CSCacheUpdate(uint3 vId : SV_DispatchThreadID)
 void CSCacheResolve(uint3 vId : SV_DispatchThreadID)
 {
   const uint e = vId.x;
-  if (e >= PATH_CACHE_ENTRIES || g_PathCache.Load(e * 4) == 0)
+  const uint nKey = e < PATH_CACHE_ENTRIES ? g_PathCache.Load(e * 4) : 0;
+  if (nKey == 0)
     return;
+  if (nKey == PATH_CACHE_FREED)
+  {
+    if (PathCacheFreedKey(e) == 0)
+      g_PathCache.Store(e * 4, 0);
+    return;
+  }
   const uint nAt = PATH_CACHE_SAMPLES + e * 16;
   const uint4 s = g_PathCache.Load4(nAt);
   g_PathCache.Store4(nAt, uint4(0, 0, 0, 0));
@@ -658,7 +674,7 @@ void CSCacheResolve(uint3 vId : SV_DispatchThreadID)
   else if (++nAge > PATH_CACHE_MAX_AGE)
   {
     // Not seen for long: the entry free again.
-    g_PathCache.Store(e * 4, 0);
+    g_PathCache.Store(e * 4, PathCacheFreedKey(e));
     g_PathCache.Store2(PATH_CACHE_LIGHT + e * 8, uint2(0, 0));
     return;
   }

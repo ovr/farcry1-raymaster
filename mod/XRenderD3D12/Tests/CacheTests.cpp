@@ -334,6 +334,39 @@ XR_TEST(PathCache_InsertFind)
   CHECK(nTaken == 1);
 }
 
+//! A cell put past another's entry is still found once that one is freed (CSCacheResolve), inserting it again gives its own
+//! entry, a new cell takes the freed one, and an entry freed before a free one is free at once, so that a search for a cell
+//! there is none of ends early. Why: a freed entry was 0, at which a search ends: the light of the cells behind it was lost
+//! and gathered from nothing, while the camera still saw them.
+XR_TEST(PathCache_FreedEntryKeepsItsChain)
+{
+  Gpu().ClearCache();
+  const SVec3 vCamera = { 0, 0, 0 };
+  const std::vector<SCell> Cell = { { Centre(3, 4, 5, 0.25f), { 0, 0, 1 } } };
+  const SCellOut c = CellsOf(Cell, vCamera)[0];
+  const uint32 nFirst = c.nSlot & (XR_PT_CACHE_ENTRIES - 1), nSecond = (nFirst + 1) & (XR_PT_CACHE_ENTRIES - 1);
+  // Another cell's entry on its first slot, old enough to be freed now: the cell goes to the second.
+  const uint32 nOther = c.nKey ^ 0x10;
+  const uint32 nLight = XR_PT_CACHE_ENTRIES * 4 + XR_PT_CACHE_ENTRIES * 16;
+  Poke({ { nFirst * 4, nOther }, { nLight + nFirst * 8 + 4, (5u << 16) | (255u << 24) } });
+  auto r = Lookup(Cell, vCamera, false)[0];
+  CHECK(r.first && r.second == nSecond);
+  Resolve(32, false);
+  CHECK(Read(nFirst).nKey != nOther && Read(nFirst).nKey != 0 && Read(nSecond).nKey == c.nKey);
+  r = Lookup(Cell, vCamera, true)[0];
+  CHECK(r.first && r.second == nSecond);
+  r = Lookup(Cell, vCamera, false)[0];
+  CHECK(r.first && r.second == nSecond);
+  // The second one gone, the freed one is free the frame after.
+  Poke({ { nSecond * 4, 0 } });
+  Resolve(32, false);
+  CHECK(Read(nFirst).nKey == 0);
+  // A freed entry is taken again.
+  Poke({ { nFirst * 4, 2 }, { nSecond * 4, nOther } });
+  r = Lookup(Cell, vCamera, false)[0];
+  CHECK(r.first && r.second == nFirst && Read(nFirst).nKey == c.nKey);
+}
+
 //! PathCacheAdd: each sample adds round(clamp(light, 0, 1024) * 256) to its entry's sums and 1 to its count; past
 //! PATH_CACHE_MAX_SAMPLES (255) samples a frame only the count grows. Why: the fixed point and its cap keep the sums from
 //! wrapping round 2^32 when many paths end in one cell.

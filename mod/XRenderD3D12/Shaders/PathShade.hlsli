@@ -149,7 +149,7 @@ float PathRandom(inout uint nSeed)
 float TerrainBakedShare(float3 vPos, float3 vNormal, float3 vFace, SPathShade P, float fConeWidth)
 {
   const float fNL = saturate(dot(vNormal, g_Frame.vSunDir.xyz));
-  const float fVis = fNL > 0 ? TraceSun(vPos, vFace, XR_RAY_TERRAIN, fConeWidth, 0) : 0;
+  const float fVis = fNL > 0 ? TraceSun(vPos, vFace, XR_RAY_TERRAIN, fConeWidth, RayPixelOffset(fConeWidth), 0) : 0;
   return pow((1 + (P.fDelight - 1) * fNL * fVis) / P.fDelight, HDR_GAMMA);
 }
 
@@ -229,13 +229,14 @@ SPathSurface PathSurface(SRayHit Hit, float3 vRayDir, float fConeWidth, SPathSha
   return O;
 }
 
-//! The sun's light on a point at vPos (normal vN, face vFace) by a ray towards it; fConeWidth the ray cone's width there.
-float3 PathSun(float3 vPos, float3 vN, float3 vFace, SPathShade P, float fConeWidth)
+//! The sun's light on a point at vPos (normal vN, face vFace) by a ray towards it, fOffset off the surface; fConeWidth
+//! the ray cone's width there.
+float3 PathSun(float3 vPos, float3 vN, float3 vFace, SPathShade P, float fConeWidth, float fOffset)
 {
   const float fNL = dot(vN, g_Frame.vSunDir.xyz);
   if (fNL <= 0 || all(P.vSun <= 0))
     return 0;
-  return P.vSun * fNL * TraceSun(vPos, vFace, P.nMask, fConeWidth, P.nMaxTests);
+  return P.vSun * fNL * TraceSun(vPos, vFace, P.nMask, fConeWidth, fOffset, P.nMaxTests);
 }
 
 //! A lamp's falloff, as light, at x = its distance over its radius: as the raster's dynamic light (1 - smoothstep(0, 0.9,
@@ -305,10 +306,18 @@ float3 PathLightmapFill(float3 vMap, float3 vHalfAmbient, float3 vPos, float3 vN
   return max(vFill, 0);
 }
 
+//! The normal the ray towards a lamp along vToLight leaves a surface along: the face's; where that turns away from the lamp
+//! and the shaded one vN does not (a coarse mesh's or a normal map's edge of the light), vN, as General.hlsl's LightVisible:
+//! from the face's back the ray missed the surface itself. A leaf's (bLeaf) the face's, from either side.
+float3 PathLampSide(float3 vFace, float3 vN, float3 vToLight, bool bLeaf)
+{
+  return !bLeaf && dot(vFace, vToLight) < 0 && dot(vN, vToLight) > 0 ? vN : vFace;
+}
+
 //! The light of the sun and the frame's lamps on the surface (see the head of the file); fConeWidth the ray cone's width there.
 float3 PathDirect(SPathSurface H, SPathShade P, float fConeWidth)
 {
-  float3 vLight = PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fConeWidth);
+  float3 vLight = PathSun(H.vPos, H.vNormal, H.vFaceNormal, P, fConeWidth, RAY_HIT_OFFSET);
   [loop]
   for (uint i = 0; i < P.nLights; i++)
   {
@@ -318,16 +327,17 @@ float3 PathDirect(SPathSurface H, SPathShade P, float fConeWidth)
     if (all(vLamp <= 0))
       continue;
     float fHit;
-    vLight += vLamp * TraceLight(H.vPos, H.vFaceNormal, vToLight, fDistance, PathLampGap(g_PTLights[i], P), P.nMask, fConeWidth, fHit,
+    vLight += vLamp * TraceLight(H.vPos, PathLampSide(H.vFaceNormal, H.vNormal, vToLight, H.nMaterial == XR_PT_MAT_VEGETATION), vToLight, fDistance, PathLampGap(g_PTLights[i], P), P.nMask, fConeWidth, RAY_HIT_OFFSET, fHit,
                                  P.nMaxTests);
   }
   return vLight;
 }
 
 //! The lamps' light on a point at vPos (normal vN, face vFace) by one ray (see the head of the file); nSeed the random
-//! numbers' state, fConeWidth the ray cone's width there. With d3d12_PTLampSize the ray goes towards a point of the
+//! numbers' state, fConeWidth the ray cone's width there, fOffset how far off the surface the ray leaves it, on the lamp's
+//! side: PathLampSide. With d3d12_PTLampSize the ray goes towards a point of the
 //! lamp's disc (LampTarget): soft shadows.
-float3 PathSampleLamp(float3 vPos, float3 vN, float3 vFace, SPathShade P, inout uint nSeed, float fConeWidth)
+float3 PathSampleLamp(float3 vPos, float3 vN, float3 vFace, SPathShade P, inout uint nSeed, float fConeWidth, float fOffset, bool bLeaf)
 {
   if (P.nLights == 0)
     return 0;
@@ -366,7 +376,8 @@ float3 PathSampleLamp(float3 vPos, float3 vN, float3 vFace, SPathShade P, inout 
   // The picked one's light over its chance: fSum / fPicked among the candidates, they nCandidates of all the lamps.
   const float fScale = fSum / fPicked * (bAll ? 1 : (float)P.nLights / nCandidates);
   float fHit;
-  return vPicked * fScale * TraceLight(vPos, vFace, vPickedDir, fPickedDistance, fPickedGap, P.nMask, fConeWidth, fHit, P.nMaxTests);
+  return vPicked * fScale * TraceLight(vPos, PathLampSide(vFace, vN, vPickedDir, bLeaf), vPickedDir, fPickedDistance, fPickedGap, P.nMask,
+                                       fConeWidth, fOffset, fHit, P.nMaxTests);
 }
 
 #endif

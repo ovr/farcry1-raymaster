@@ -378,7 +378,7 @@ float LightVisible(float3 vPos, float3 vToLight, float fDistance, float fMinGap,
   // Training's shaft behind the edge of the slab over Jack in its opening cut scene).
   const float r = g_Frame.vLightmap.w * fRadius;
   if (r <= 0)
-    return TraceLight(vPos, vFrom, vToLight, fDistance, fGap, nMask, s_fRayWidth, fHit, 4);
+    return TraceLight(vPos, vFrom, vToLight, fDistance, fGap, nMask, s_fRayWidth, RayPixelOffset(s_fRayWidth), fHit, 4);
   const uint nRays = 1u << ((g_Frame.nRaySun.z >> 22) & 3);
   float fSeen = 0, fHits = 0;
   for (uint k = 0; k < nRays; k++)
@@ -387,7 +387,7 @@ float LightVisible(float3 vPos, float3 vToLight, float fDistance, float fMinGap,
     float fTo = fDistance, fGapTo = fGap, fHitK;
     const float2 uv = LampStratum(k, nRays, s_vRayNoise);
     LampTarget(vTo, fTo, fGapTo, r, uv.x, uv.y);
-    const float fVis = TraceLight(vPos, vFrom, vTo, fTo, fGapTo, nMask, s_fRayWidth, fHitK, 4);
+    const float fVis = TraceLight(vPos, vFrom, vTo, fTo, fGapTo, nMask, s_fRayWidth, RayPixelOffset(s_fRayWidth), fHitK, 4);
     fSeen += fVis;
     fHits += fVis > 0 ? 0 : fHitK;
   }

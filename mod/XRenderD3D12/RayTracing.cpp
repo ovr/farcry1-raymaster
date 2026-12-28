@@ -955,6 +955,12 @@ bool CD3D12Renderer::WantsRays() const
           WantsPathTracing());
 }
 
+bool CD3D12Renderer::WantsRayLive() const
+{
+  // The sun's rays, and those of a reflection's or a bounce's hit towards it on a light map or the terrain (RayShade.hlsli).
+  return WantsRaySun() || (CV_d3d12_RTShadows && WantsRays());
+}
+
 bool CD3D12Renderer::WantsRayLights() const
 {
   return m_pRayScene && m_pRayScene->IsSupported() && CV_d3d12_RTLightShadows > 0;
@@ -1123,7 +1129,7 @@ bool CD3D12Renderer::WantsOffscreenRays() const
 
 void CD3D12Renderer::NoteRayOffscreenItems(std::span<const SRenderItem> Items)
 {
-  const bool bOffscreen = WantsOffscreenRays(), bLive = !m_bRayBehindPass && m_nCascadeSet == 1 && WantsRaySun();
+  const bool bOffscreen = WantsOffscreenRays(), bLive = !m_bRayBehindPass && m_nCascadeSet == 1 && WantsRayLive();
   if (!bOffscreen && !bLive)
     return;
   if (m_nRayOffscreenFrame != m_nFrames)
@@ -1145,7 +1151,7 @@ void CD3D12Renderer::NoteRayOffscreenItems(std::span<const SRenderItem> Items)
 
 void CD3D12Renderer::NoteRayLiveParts(std::span<const SRenderItem> Items)
 {
-  if (m_bRayBehindPass || !WantsRaySun())
+  if (m_bRayBehindPass || !WantsRayLive())
     return;
   if (m_nRayOffscreenFrame != m_nFrames)
   {
