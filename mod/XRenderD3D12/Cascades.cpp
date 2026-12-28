@@ -76,6 +76,8 @@ constexpr float CASCADE_LIVE_EPS_M = 0.25f;
 //! The camera whose objects cast into the full set: at the view's camera, looking towards the
 //! sun, this wide up the screen.
 constexpr float CASCADE_CAMERA_FOV_DEG = 170.0f;
+//! Its edge, where the casters' boxes are cut (NeedsBehind).
+constexpr float CASCADE_CAMERA_EDGE_DEG = 5.0f;
 //! What it draws (I3DEngine::DrawLowDetail): the static objects and the entities. Not the terrain:
 //! its sectors for another camera get the textures for that camera, which the main view then
 //! draws with (the terrain casts from the main view's sectors).
@@ -198,6 +200,13 @@ bool CD3D12Renderer::SetupCascades(int nCascades)
   vUp.Normalize();
   const float fSideX = m_ProjMatrix.data[0] != 0 ? (1 + fabsf(m_ProjMatrix.data[8])) / fabsf(m_ProjMatrix.data[0]) * 1.01f : 1e3f;
   const float fSideY = m_ProjMatrix.data[5] != 0 ? (1 + fabsf(m_ProjMatrix.data[9])) / fabsf(m_ProjMatrix.data[5]) * 1.01f : 1e3f;
+  for (int k = 0; k < 4; k++)
+  {
+    const Vec3 c = vDir + vRight * (k & 1 ? fSideX : -fSideX) + vUp * (k & 2 ? fSideY : -fSideY);
+    m_CascadeCorners[k][0] = c.x;
+    m_CascadeCorners[k][1] = c.y;
+    m_CascadeCorners[k][2] = c.z;
+  }
   float fStart = fNear, fBlendFrom = 0;
   for (int i = 0; i < nCascades; i++)
   {
@@ -452,18 +461,33 @@ void CD3D12Renderer::UpdateSunCascades(std::span<const SRenderItem> MainItems)
     fSunFar = CascadeCull::CasterFar(fSunFar, Z.z, fDepth, std::max(fLow, m_TerrainRange.fMin), m_TerrainRange.fMax + CascadeCull::OBJECT_RISE_M);
   }
   m_fCascadeCasterFar = fSunFar;
-  const int w = std::max(GetWidth(), 1), h = std::max(GetHeight(), 1);
-  CCamera SunCam = Camera;
-  SunCam.Init(w, h, DEG2RAD(CASCADE_CAMERA_FOV_DEG) * w / h, fSunFar, (float)h / w, 0.25f);
-  SunCam.SetPos(Camera.GetPos());
-  SunCam.SetAngle(ConvertVectorToCameraAngles(m_vCascadeAxes[2]));
-  SunCam.Update();
-  iSystem->SetViewCamera(SunCam);
-  p3D->SetCamera(SunCam, false);
+  const auto DrawFrom = [&](const Vec3 &vDir, float fFar)
   {
+    const int w = std::max(GetWidth(), 1), h = std::max(GetHeight(), 1);
+    CCamera SunCam = Camera;
+    SunCam.Init(w, h, DEG2RAD(CASCADE_CAMERA_FOV_DEG) * w / h, fFar, (float)h / w, 0.25f);
+    SunCam.SetPos(Camera.GetPos());
+    SunCam.SetAngle(ConvertVectorToCameraAngles(vDir));
+    SunCam.Update();
+    iSystem->SetViewCamera(SunCam);
+    p3D->SetCamera(SunCam, false);
     SCpuTime Time(m_fFrameLowDetailMs[LD_CASCADES]);
     p3D->DrawLowDetail(CASCADE_CAMERA_FLAGS);
+  };
+  DrawFrom(m_vCascadeAxes[2], fSunFar);
+  // d3d12_CascadeBehind: with the sun behind the view the casters beside it on its far side from the sun too, as far as
+  // the cascades reach (else a palm's shadow at the picture's edge came and went as the camera turned).
+  const size_t nFromSun = m_CascadeDrawn.size();
+  float fBehindFar = 0;
+  if (CV_d3d12_CascadeBehind > 0 && CascadeCull::NeedsBehind(m_CascadeCorners, { m_vCascadeAxes[2].x, m_vCascadeAxes[2].y, m_vCascadeAxes[2].z },
+                                                            CASCADE_CAMERA_FOV_DEG / 2 - CASCADE_CAMERA_EDGE_DEG))
+  {
+    for (int i = 0; i < m_nCascades; i++)
+      fBehindFar = std::max(fBehindFar, (m_Cascades[i].vSphere - Camera.GetPos()).GetLength() + m_Cascades[i].fSphereRadius);
+    fBehindFar = std::min(fBehindFar, std::max(Camera.GetZMax(), 1.0f));
+    DrawFrom(-m_vCascadeAxes[2], fBehindFar);
   }
+  const size_t nFromBehind = m_CascadeDrawn.size() - nFromSun;
   iSystem->SetViewCamera(ViewCamera);
   p3D->SetCamera(Camera, false);
   m_Camera = Camera;
@@ -517,6 +541,8 @@ void CD3D12Renderer::UpdateSunCascades(std::span<const SRenderItem> MainItems)
             (int)m_CascadeDrawn.size(), nLive, m_ShadowTint.Value()[0], m_ShadowTint.Value()[1], m_ShadowTint.Value()[2], m_ShadowTint.Last());
     fprintf(m_pFrameDump.get(), "  static casters (d3d12_StaticCasters): %d parts of the full set in the live set too, of %d leaf buffers\n",
             m_nStaticCasterParts, (int)m_StaticCasterBuffers.size());
+    fprintf(m_pFrameDump.get(), "  the camera away from the sun (d3d12_CascadeBehind %d): %d parts more, to %.1f m%s\n", CV_d3d12_CascadeBehind,
+            (int)nFromBehind, fBehindFar, fBehindFar > 0 ? "" : " (not needed: the view is on the sun's side)");
     if (bCull)
     {
       fprintf(m_pFrameDump.get(), "  left out as they came (d3d12_CascadeCull %d): %d parts that reach no slice; the camera towards the sun to %.1f m "

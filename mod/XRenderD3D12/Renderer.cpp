@@ -399,6 +399,9 @@ void CD3D12Renderer::RegisterVariables()
                      "Without rays (none read the scene of the camera towards the sun): 1 the parts that reach no slice of the sun's "
                      "cascades left out as the engine adds them (not prepared), 2 also that camera ending where nothing "
                      "can shade the cascades' receivers any more (the level's heights); 0: all of them prepared, as far as the view");
+  iConsole->Register("d3d12_CascadeBehind", &CV_d3d12_CascadeBehind, 1, 0,
+                     "1: with the sun behind the view a second camera, away from the sun, gives the sun's cascades and rays the casters beside "
+                     "the view that the camera towards the sun does not see (a palm's shadow at the picture's edge); 0: without them");
   iConsole->Register("d3d12_StaticCasters", &CV_d3d12_StaticCasters, 1, 0,
                      "1: the static objects the 3D engine makes shadow maps for (the vegetation that casts: the palms) shadow the terrain and "
                      "the light maps wherever the sun's cascades and rays reach; 0: only while the engine names them for a receiver of the "

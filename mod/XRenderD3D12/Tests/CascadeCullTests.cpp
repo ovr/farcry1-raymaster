@@ -56,6 +56,45 @@ namespace
   }
 }
 
+// Why: with the sun behind the view a palm beside it cast no sharp shadow until the camera turned to it: the camera
+// towards the sun does not see it. The second camera must run whenever such a caster exists, and only then (it costs a
+// walk of the engine's scene): random views, receivers in them and casters up the sun's ray.
+XR_TEST(CascadeCull_NeedsBehind)
+{
+  uint64_t n = 7;
+  int nNeeded = 0, nNot = 0;
+  for (int t = 0; t < 4000; t++)
+  {
+    const float fPitch = 0.3f + Next(n), fYaw = 6.2831853f * Next(n), fDown = 0.8f * (Next(n) - 0.5f);
+    const float Z[3] = { cosf(fPitch), 0, sinf(fPitch) };
+    const float D[3] = { cosf(fYaw) * cosf(fDown), sinf(fYaw) * cosf(fDown), sinf(fDown) };
+    const float R[3] = { sinf(fYaw), -cosf(fYaw), 0 };
+    const float U[3] = { -cosf(fYaw) * sinf(fDown), -sinf(fYaw) * sinf(fDown), cosf(fDown) };
+    const float sx = 0.9f, sy = 0.5f;
+    float Corners[4][3];
+    for (int k = 0; k < 4; k++)
+      for (int i = 0; i < 3; i++)
+        Corners[k][i] = D[i] + R[i] * (k & 1 ? sx : -sx) + U[i] * (k & 2 ? sy : -sy);
+    const bool bNeeds = CascadeCull::NeedsBehind(Corners, Z, 80);
+    (bNeeds ? nNeeded : nNot)++;
+    bool bMissed = false;
+    for (int s = 0; s < 40; s++)
+    {
+      const float x = sx * (2 * Next(n) - 1), y = sy * (2 * Next(n) - 1), d = 100 * Next(n) + 0.1f, l = 60 * Next(n);
+      float P[3], fDot = 0, fLen = 0;
+      for (int i = 0; i < 3; i++)
+      {
+        P[i] = d * (D[i] + R[i] * x + U[i] * y) + l * Z[i];
+        fDot += P[i] * Z[i];
+        fLen += P[i] * P[i];
+      }
+      bMissed |= fDot < 0.17364818f * sqrtf(fLen);
+    }
+    CHECK(!bMissed || bNeeds);
+  }
+  CHECK(nNeeded > 1000 && nNot > 200);
+}
+
 // Why: AddEf leaves out what Reaches would not draw into any slice, so Reaches must keep a part wherever its shadow can
 // fall on the slice's receivers, and drop it only off the square, farther from the sun than the slice, or past the
 // receivers' outline by more than its radius and the margin; a part without a box reaches every slice.

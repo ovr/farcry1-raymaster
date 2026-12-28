@@ -1635,6 +1635,7 @@ public:
   int m_nCascadeSize = 0;                             //!< the size of their slices
   SCascade m_Cascades[XR_MAX_CASCADES];
   int m_nCascades = 0;                                //!< the cascades of the frame (0: none; the frame constants)
+  float m_CascadeCorners[4][3] = {};        //!< the directions of the view's frustum's edges (SetupCascades)
   Vec3 m_vCascadeAxes[3] = { Vec3(1, 0, 0), Vec3(0, 1, 0), Vec3(0, 0, 1) };   //!< the sun's frame: x, y across the maps, z towards the sun
   CShadowTint m_ShadowTint;                 //!< the terrain in the shadow (the engine's terrain shadows' colour)
   void UpdateShadowTint(std::span<const SRenderItem> MainItems);
@@ -2389,6 +2390,7 @@ public:
   static inline int CV_d3d12_ShadowCascadeSize = 2048;    //!< the size of their maps
   static inline int CV_d3d12_CascadeInstancing = 1;       //!< 1: a caster of the full set drawn once into all the slices it reaches (DrawCascadeItems)
   static inline int CV_d3d12_CascadeCull = 1;             //!< without rays: 1 the casters' parts no slice takes left out in AddEf, 2 also the camera towards the sun shortened
+  static inline int CV_d3d12_CascadeBehind = 1;          //!< 1: with the sun behind the view a second camera away from the sun gives the casters beside it
   static inline int CV_d3d12_StaticCasters = 1;           //!< 1: the static casters of the full set (the vegetation that casts) in the live set too (the terrain's shadows)
   static inline int CV_d3d12_DepthPrepass = 1;            //!< 1: the main view's opaque surfaces into the depth buffer before the opaque list (DrawItems)
   static inline float CV_d3d12_ShadowSoftness = 0.05f;    //!< the radius of their filter (m)
