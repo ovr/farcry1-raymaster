@@ -266,7 +266,7 @@ bool CD3D12Renderer::EnsureFrameAverage()
   // The words zero (a copy of zeros from the frame memory: a buffer is created common, the copy promotes it), then the
   // kernels' for good.
   const SD3D12FrameAlloc Zeros = bOk ? m_pUpload->AllocFrame(FALL_WORDS_BYTES, 256) : SD3D12FrameAlloc{};
-  if (!bOk || !Zeros.pCPU)
+  if (!bOk || !Zeros.IsOk())
   {
     iLog->LogWarning("XRenderD3D12: no frame average limit (d3d12_HDRFrameAverage): no buffer, target or kernels");
     ReleaseFrameAverage();
@@ -303,7 +303,7 @@ bool CD3D12Renderer::LimitFrameAverage(const char *szSection)
   const UINT nStride = (UINT)std::max((long)ceilf(sqrtf((float)w * h / FALL_SAMPLES)), 1L);
   fc.vStride[0] = nStride;
   const SD3D12FrameAlloc CB = m_pUpload->AllocFrame(sizeof(fc), 256);
-  if (!CB.pCPU)
+  if (!CB.IsOk())
     return false;
   memcpy(CB.pCPU, &fc, sizeof(fc));
 

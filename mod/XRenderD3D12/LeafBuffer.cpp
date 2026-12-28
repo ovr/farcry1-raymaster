@@ -318,7 +318,7 @@ public:
     if (m_bDirty || !m_nFrameGPU || m_nFrameFence != nFence || m_nFrameSize != nSize)
     {
       const SD3D12FrameAlloc a = g_pRenderer->m_pUpload->AllocFrame(nSize, 16);
-      if (!a.pCPU)
+      if (!a.IsOk())
         return 0;
       memcpy(a.pCPU, pData, nSize);
       m_nFrameGPU = a.nGPU;
@@ -733,7 +733,7 @@ D3D12_GPU_VIRTUAL_ADDRESS FrameCopy(const void *pData, uint32 nBytes)
   if (!pData || !nBytes || !HaveGPU())
     return 0;
   const SD3D12FrameAlloc a = g_pRenderer->m_pUpload->AllocFrame(nBytes, 16);
-  if (!a.pCPU)
+  if (!a.IsOk())
     return 0;
   memcpy(a.pCPU, pData, nBytes);
   return a.nGPU;

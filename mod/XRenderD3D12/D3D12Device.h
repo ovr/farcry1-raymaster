@@ -478,6 +478,11 @@ public:
   //! command, with our last marker), the page fault's address and the objects there, existing
   //! and freed (D3D12Dred.cpp). Nothing while the device is not removed.
   void ReportDeviceRemoved(HRESULT hr, const char *szWhere);
+  //! The device was removed (ReportDeviceRemoved): nothing is drawn any more, the renderer ends the game.
+  bool IsRemoved() const { return m_bRemovedReported; }
+  //! The list to the queue; not on a removed device, where the driver may never return from it (a level's load goes on
+  //! drawing its screen until the game gets to its end).
+  void Execute(ID3D12CommandQueue *pQueue, ID3D12CommandList *pList);
   //! DRED's level (Init's nDred; 0 off).
   int GetDred() const { return m_nDred; }
   //! The objects are named for DRED's or the debug layer's reports (SetName costs time).

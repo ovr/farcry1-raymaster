@@ -142,7 +142,7 @@ bool CD3D12Renderer::EnsureGridTerrain(float fLevel)
   g.nTerrainUnit = nUnit;
   // Read by the vertex program: from the upload's state into both shader stages' (the upload batch runs before the frame;
   // its state kept by the device from here on, never written again).
-  m_pDevice->TrackState(g.pTerrain->m_pResource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  m_pDevice->TrackState(g.pTerrain->m_pResource, UPLOADED_TEXTURE_STATE);
   if (EnsureFrame())
     m_pDevice->Require(g.pTerrain->m_pResource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
   g.fTerrainScale = 1.0f / (float)(nUnit * n);
@@ -187,7 +187,7 @@ std::optional<SGeomDraw> CD3D12Renderer::SetupOceanGrid(SDrawConstants &dc, cons
   // deferred ocean (GridDiscAlphaTable), in this frame's memory.
   const size_t nDisc = OceanGrid::DiscTableSize(Disc), nAlpha = nDisc + g.Rings.size();
   const SD3D12FrameAlloc Table = m_pUpload->AllocFrame((uint32)(sizeof(float) * (nAlpha + OceanGrid::AlphaTableSize())), 16);
-  if (!Table.pCPU)
+  if (!Table.IsOk())
     return {};
   OceanGrid::DiscTable(Disc, (float *)Table.pCPU);
   std::copy(g.Rings.begin(), g.Rings.end(), (float *)Table.pCPU + nDisc);

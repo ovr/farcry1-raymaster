@@ -869,11 +869,12 @@ void CD3D12RayScene::Build(FILE *pDump, bool bTop)
   UINT nInstance = 0, nLive = 0;
   if (nInstances)
   {
-    const SD3D12FrameAlloc InstanceMem = g_pRenderer->m_pUpload->AllocFrame(nInstances * (uint32)sizeof(D3D12_RAYTRACING_INSTANCE_DESC),
-      D3D12_RAYTRACING_INSTANCE_DESCS_BYTE_ALIGNMENT);
+    // The descriptions of the build and the shaders' records after them, in one piece: both or none.
+    static_assert(D3D12_RAYTRACING_INSTANCE_DESCS_BYTE_ALIGNMENT <= 256);
+    const uint32 nDescBytes = (nInstances * (uint32)sizeof(D3D12_RAYTRACING_INSTANCE_DESC) + 255) & ~255u;
+    const SD3D12FrameAlloc InstanceMem = g_pRenderer->m_pUpload->AllocFrame(nDescBytes + nInstances * (uint32)sizeof(SRayInstance), 256);
     D3D12_RAYTRACING_INSTANCE_DESC *pInstances = (D3D12_RAYTRACING_INSTANCE_DESC *)InstanceMem.pCPU;
-    const SD3D12FrameAlloc RayInstanceMem = g_pRenderer->m_pUpload->AllocFrame(std::max(nInstances, 1u) * (uint32)sizeof(SRayInstance), 256);
-    SRayInstance *pRayInstances = (SRayInstance *)RayInstanceMem.pCPU;
+    SRayInstance *pRayInstances = (SRayInstance *)(InstanceMem.pCPU + nDescBytes);
     for (const SDraw &d : m_Draws)
     {
       if (!d.nBlas || nInstance >= nInstances)
@@ -897,14 +898,18 @@ void CD3D12RayScene::Build(FILE *pDump, bool bTop)
     TopDesc.DestAccelerationStructureData = Slot.Tlas.pBuffer->GetGPUVirtualAddress();
     TopDesc.Inputs = TopInputs;
     TopDesc.ScratchAccelerationStructureData = nScratchGPU;
-    if (!pAsync)
-      Device.FlushBarriers();
-    pList->BuildRaytracingAccelerationStructure(&TopDesc, 0, nullptr);  // barriers flushed
-    Barrier1(Barrier);
-    m_nBuiltFrame = g_pRenderer->m_nFrames;
-    m_nBuiltSlot = nSlot;
-    m_nInstances = RayInstanceMem.nGPU;
-    m_nLiveInstances = nLive;
+    // Without the memory of the instances no scene this frame (GetTLAS).
+    if (InstanceMem.IsOk())
+    {
+      if (!pAsync)
+        Device.FlushBarriers();
+      pList->BuildRaytracingAccelerationStructure(&TopDesc, 0, nullptr);  // barriers flushed
+      Barrier1(Barrier);
+      m_nBuiltFrame = g_pRenderer->m_nFrames;
+      m_nBuiltSlot = nSlot;
+      m_nInstances = InstanceMem.nGPU + nDescBytes;
+      m_nLiveInstances = nLive;
+    }
   }
   m_nSceneInstances = nInstance;
   m_nSceneTriangles = nInstance ? nTris : 0;

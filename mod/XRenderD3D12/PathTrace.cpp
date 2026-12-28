@@ -331,7 +331,7 @@ void CD3D12Renderer::UpdatePathLights(std::span<CDLight *const> Lights)
   {
     const uint32 nBytes = (uint32)(Out.size() * sizeof(SPTLight));
     const SD3D12FrameAlloc Mem = m_pUpload->AllocFrame(nBytes, 256);
-    if (Mem.pCPU)
+    if (Mem.IsOk())
     {
       memcpy(Mem.pCPU, Out.data(), nBytes);
       m_PathTrace.nLights = Mem.nGPU;

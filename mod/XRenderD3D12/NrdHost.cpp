@@ -486,7 +486,7 @@ bool CD3D12Nrd::Denoise(ID3D12GraphicsCommandList *pList, const SNrdView &View, 
     {
       const uint32_t nSize = std::max<uint32_t>(d.constantBufferDataSize, 16);
       const SD3D12FrameAlloc Mem = s.pUpload->AllocFrame(nSize, 256);
-      if (!Mem.pCPU)
+      if (!Mem.IsOk())
       {
         bOk = false;
         break;

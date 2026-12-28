@@ -571,7 +571,7 @@ bool CD3D12Renderer::EnsureExposureTargets()
   // The words zero (a copy of zeros from the frame memory: a buffer is created common, the copy promotes it), then the
   // kernels' for good.
   const SD3D12FrameAlloc Zeros = bOk ? m_pUpload->AllocFrame(EXPOSURE_WORDS_BYTES, 256) : SD3D12FrameAlloc{};
-  if (!bOk || !Zeros.pCPU)
+  if (!bOk || !Zeros.IsOk())
   {
     iLog->LogWarning("XRenderD3D12: no histogram for the automatic exposure (d3d12_ExposureMeter 1): no buffer, target or kernels; the mean");
     ReleaseExposureTargets();

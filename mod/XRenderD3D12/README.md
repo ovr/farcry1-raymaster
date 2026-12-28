@@ -1963,7 +1963,9 @@ and lists theirs (`NamesObjects`).
   (`ID3D12Device5::RemoveDevice`; the report has the reason, DRED no lists for a removal the GPU
   did not cause), `2` writes to the address of a buffer just freed (`XRenderD3D12 DRED test`, in
   the section `dred test`): a real page fault, the driver resets the GPU (the screen goes black
-  for a second or two). The renderer draws nothing after either; restart the game.
+  for a second or two). The renderer sends the GPU nothing after either (AMD's driver may never
+  return from a list given to a removed device), says so in a message and closes the game: at
+  once while a level loads, else as the game's own exit.
 
 ## Water
 
