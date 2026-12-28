@@ -1184,11 +1184,21 @@ bool CD3D12Renderer::ChangeResolution(int nNewWidth, int nNewHeight, int nNewCol
     return false;
   if (m_bOwnWindow && !m_bFullScreen)
     SetWindowPos(m_hWnd, nullptr, 0, 0, nNewWidth, nNewHeight, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-  m_nWidth = nNewWidth;
-  m_nHeight = nNewHeight;
-  m_Viewport[2] = nNewWidth;
-  m_Viewport[3] = nNewHeight;
-  return m_pDevice->Resize(nNewWidth, nNewHeight);
+  const bool bOk = ResizeFrame(nNewWidth, nNewHeight);
+  m_Viewport[2] = m_nWidth;
+  m_Viewport[3] = m_nHeight;
+  return bOk;
+}
+
+bool CD3D12Renderer::ResizeFrame(int nWidth, int nHeight)
+{
+  const int nMost = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+  const bool bOk = nWidth <= nMost && nHeight <= nMost && m_pDevice->Resize(nWidth, nHeight);
+  if (!bOk)
+    iLog->LogWarning("XRenderD3D12: no frame of %d x %d; it stays %d x %d", nWidth, nHeight, m_pDevice->GetWidth(), m_pDevice->GetHeight());
+  m_nWidth = m_pDevice->GetWidth();
+  m_nHeight = m_pDevice->GetHeight();
+  return bOk;
 }
 
 void CD3D12Renderer::CheckResolutionChange()
@@ -1209,15 +1219,10 @@ void CD3D12Renderer::CheckResolutionChange()
   {
     RECT rc;
     GetClientRect(m_hWnd, &rc);
-    m_nWidth = std::max<int>(rc.right - rc.left, 1);
-    m_nHeight = std::max<int>(rc.bottom - rc.top, 1);
+    ResizeFrame(std::max<int>(rc.right - rc.left, 1), std::max<int>(rc.bottom - rc.top, 1));
   }
   else
-  {
-    m_nWidth = nW;
-    m_nHeight = nH;
-  }
-  m_pDevice->Resize(m_nWidth, m_nHeight);
+    ResizeFrame(nW, nH);
   m_Viewport[0] = m_Viewport[1] = 0;
   m_Viewport[2] = m_nWidth;
   m_Viewport[3] = m_nHeight;
@@ -1454,6 +1459,7 @@ void CD3D12Renderer::RefreshResources(int nFlags)
 
 void CD3D12Renderer::PreLoad (void)
 {
+  m_bLoading = true;
   // A level's load leaves as much memory as the same level's load before it: a leak grows it each time.
   if (m_pDevice)
     m_pDevice->LogMemory("before a level's load", false);
@@ -1475,6 +1481,7 @@ void CD3D12Renderer::PreLoad (void)
 
 void CD3D12Renderer::PostLoad (void)
 {
+  m_bLoading = false;
   if (m_pDevice)
     m_pDevice->LogMemory("after a level's load", false);
   m_OceanGrid.bTerrainStale = true;
@@ -1566,6 +1573,8 @@ void CD3D12Renderer::Update (void)
     CV_d3d12_DredTest = 0;
   }
   m_pDevice->EndFrame(m_bSwapBuffers, m_bVSync || CV_r_vsync != 0);
+  if (m_pDevice->IsRemoved())
+    QuitWithoutDevice();
   m_pPipeline->SaveKeys();
   // The game asks for the triangles after the frame is shown (the time demo's Tri/Frame).
   m_nPolygons = m_nFramePolygons;
@@ -1751,6 +1760,24 @@ const CCamera& CD3D12Renderer::GetCamera()
   return m_Camera;
 }
 
+void CD3D12Renderer::QuitWithoutDevice()
+{
+  if (m_bQuitting)
+    return;
+  m_bQuitting = true;
+  RestoreDisplayMode();
+  ClipCursor(nullptr);
+  // Nobody is there to close it in a demo's run.
+  if (!GetEnvironmentVariableA("XRENDERTRACED_DEMO", nullptr, 0))
+    MessageBoxA(m_hWnd, "The graphics device was removed: the driver was reset or updated, or the graphics card hung. The game closes now.\n\n"
+                "log.txt in the game's folder says why, XRenderD3D12_dred.txt what the card was doing.", "XRenderD3D12",
+                MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+  // The game quits after the load only, which cannot go on: its textures and buffers are made on the device.
+  if (m_bLoading)
+    TerminateProcess(GetCurrentProcess(), 1);
+  iSystem->Quit();
+}
+
 bool CD3D12Renderer::SetGammaDelta(const float fGamma)
 {
   return true;
@@ -1768,12 +1795,12 @@ void CD3D12Renderer::ChangeViewport(unsigned int x,unsigned int y,unsigned int w
     return;
   m_nWidth = width;
   m_nHeight = height;
+  if (m_pDevice)
+    ResizeFrame(width, height);
   m_Viewport[0] = x;
   m_Viewport[1] = y;
-  m_Viewport[2] = width;
-  m_Viewport[3] = height;
-  if (m_pDevice && (m_pDevice->GetWidth() != (int)width || m_pDevice->GetHeight() != (int)height))
-    m_pDevice->Resize(width, height);
+  m_Viewport[2] = m_nWidth;
+  m_Viewport[3] = m_nHeight;
 }
 
 int CD3D12Renderer::SetPolygonMode(int mode)

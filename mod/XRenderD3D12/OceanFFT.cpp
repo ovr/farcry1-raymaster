@@ -254,7 +254,7 @@ bool CD3D12Renderer::MakeOcean(float fWind)
   if (!o.pH0)
     return false;
   // As the upload leaves it; read by the rows from here on (UpdateOcean: once, the state kept by the device).
-  m_pDevice->TrackState(o.pH0->m_pResource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  m_pDevice->TrackState(o.pH0->m_pResource, UPLOADED_TEXTURE_STATE);
   m_pDescriptors->WriteSRV(o.nTables, o.pH0->m_pResource, nullptr);
   o.fWind = fWind;
   o.fSlopeRMS = (float)Sea.SlopeRMS();

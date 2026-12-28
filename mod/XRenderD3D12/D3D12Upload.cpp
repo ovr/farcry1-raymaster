@@ -42,10 +42,11 @@ namespace
   constexpr uint64 MAX_BATCH_BYTES = 64 * 1024 * 1024;      //!< the open batch is executed when it would grow beyond
   constexpr uint64 MAX_IN_FLIGHT_BYTES = 256 * 1024 * 1024; //!< more staging in flight waits for the GPU
   constexpr size_t MAX_FREE_STAGING = 16;                   //!< staging blocks kept for reuse
+  constexpr uint64 ZERO_BYTES = 64 * 1024;                  //!< zeros at the start of each slot's ring: the constants of a frame out of memory
 
   constexpr D3D12_RESOURCE_STATES BUFFER_STATE = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER |
     D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-  constexpr D3D12_RESOURCE_STATES TEXTURE_STATE = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+  constexpr D3D12_RESOURCE_STATES TARGET_STATE = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
   //! n rounded up to a multiple of nAlign (any nAlign > 0).
   constexpr uint64 AlignUp(uint64 n, uint64 nAlign)
@@ -135,12 +136,13 @@ bool CD3D12Upload::Init(ID3D12Device *pDevice, uint32 nFrameRingSize)
   m_nFrameRingSize = (uint32)AlignUp(std::max<uint32>(nFrameRingSize, (uint32)BLOCK_ALIGN), BLOCK_ALIGN);
   for (SFrameSlot &Slot : m_Slots)
   {
-    if (!CreateUploadBlock(m_nFrameRingSize, Slot.Ring, L"XRenderD3D12 frame memory"))
+    if (!CreateUploadBlock(m_nFrameRingSize + ZERO_BYTES, Slot.Ring, L"XRenderD3D12 frame memory"))
       return false;
+    memset(Slot.Ring.pCPU, 0, ZERO_BYTES);
   }
   m_nSlot = 0;
   m_nCurBlock = -1;
-  m_nCurOffset = 0;
+  m_nCurOffset = ZERO_BYTES;
   return true;
 }
 
@@ -209,13 +211,14 @@ void CD3D12Upload::BeginFrame(int nSlot)
   {
     // The slot's last frame needed more than its ring: one ring for all of it (with some room).
     // The GPU has finished that frame, so the old blocks can go at once.
-    const uint64 nSize = AlignUp(std::max(Slot.Ring.nSize, Slot.nUsed + Slot.nUsed / 4), BLOCK_ALIGN);
+    const uint64 nSize = AlignUp(std::max(Slot.Ring.nSize, ZERO_BYTES + Slot.nUsed + Slot.nUsed / 4), BLOCK_ALIGN);
     for (SUploadBlock &Block : Slot.Extra)
       FreeRawSRV(Block.nRawSRV);
     Slot.Extra.clear();
     SUploadBlock Ring;
     if (CreateUploadBlock(nSize, Ring, L"XRenderD3D12 frame memory"))
     {
+      memset(Ring.pCPU, 0, ZERO_BYTES);
       FreeRawSRV(Slot.Ring.nRawSRV);
       Slot.Ring = std::move(Ring);
       iLog->Log("XRenderD3D12: frame memory of slot %d grown to %llu KB", nSlot, (unsigned long long)(nSize / 1024));
@@ -223,7 +226,7 @@ void CD3D12Upload::BeginFrame(int nSlot)
   }
   Slot.nUsed = 0;
   m_nCurBlock = -1;
-  m_nCurOffset = 0;
+  m_nCurOffset = ZERO_BYTES;
 }
 
 SD3D12FrameAlloc CD3D12Upload::AllocFrame(uint32 nSize, uint32 nAlign)
@@ -237,7 +240,7 @@ SD3D12FrameAlloc CD3D12Upload::AllocFrame(uint32 nSize, uint32 nAlign)
     const uint64 nBlockSize = AlignUp(std::max<uint64>(m_nFrameRingSize, nSize), BLOCK_ALIGN);
     if (!m_pDevice || !CreateUploadBlock(nBlockSize, Block, L"XRenderD3D12 frame memory (extra)"))
     {
-      // Memory the GPU never reads, so that the caller can still write.
+      // Memory the GPU never reads, so that the caller can still write; zeros for the GPU.
       if (!m_bFrameFailLogged)
         iLog->LogError("XRenderD3D12: no per frame memory for %u bytes", nSize);
       m_bFrameFailLogged = true;
@@ -248,6 +251,7 @@ SD3D12FrameAlloc CD3D12Upload::AllocFrame(uint32 nSize, uint32 nAlign)
       Alloc.nGPU = Slot.Ring.nGPU;
       Alloc.pResource = Slot.Ring.pResource.Get();
       Alloc.nOffset = 0;
+      Alloc.bFailed = true;
       return Alloc;
     }
     Slot.Extra.push_back(std::move(Block));
@@ -378,10 +382,7 @@ void CD3D12Upload::Flush()
     return;
   HRESULT hr = m_pCmdList->Close();
   if (SUCCEEDED(hr))
-  {
-    ID3D12CommandList *pLists[] = { m_pCmdList.Get() };
-    g_pRenderer->m_pDevice->GetQueue()->ExecuteCommandLists(1, pLists);
-  }
+    g_pRenderer->m_pDevice->Execute(g_pRenderer->m_pDevice->GetQueue(), m_pCmdList.Get());
   else
     iLog->LogError("XRenderD3D12: ID3D12GraphicsCommandList::Close (uploads) failed (0x%08X); the uploads are lost", (unsigned)hr);
 
@@ -636,7 +637,7 @@ void CD3D12Upload::UploadSubresources(ID3D12Resource *pResource, const D3D12_RES
   {
     // Undefined contents, but in the state every user expects.
     if (OpenBatch())
-      Barrier(pResource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, TEXTURE_STATE);
+      Barrier(pResource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, UPLOADED_TEXTURE_STATE);
     return;
   }
 
@@ -663,7 +664,7 @@ void CD3D12Upload::UploadSubresources(ID3D12Resource *pResource, const D3D12_RES
       m_pCmdList->CopyTextureRegion(&Dst, 0, 0, 0, &From, nullptr);
     }
   }
-  Barrier(pResource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, TEXTURE_STATE);
+  Barrier(pResource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, UPLOADED_TEXTURE_STATE);
 }
 
 CD3D12Texture *CD3D12Upload::CreateTexture(int nWidth, int nHeight, int nMips, DXGI_FORMAT Format, bool bCube, const SD3D12SubData *pSubData, int nArraySize)
@@ -679,7 +680,7 @@ CD3D12Texture *CD3D12Upload::CreateTexture(int nWidth, int nHeight, int nMips, D
   // Placed when pSubData writes every sub resource; without data committed, so it reads as zeros until updated.
   const D3D12_RESOURCE_DESC Desc = TextureDesc(nWidth, nHeight, nFaces, nMips, Format, D3D12_RESOURCE_FLAG_NONE);
   CD3D12Resource Memory;
-  const HRESULT hr = g_pRenderer->m_pDevice->CreateResource(D3D12_HEAP_TYPE_DEFAULT, Desc, pSubData ? D3D12_RESOURCE_STATE_COPY_DEST : TEXTURE_STATE,
+  const HRESULT hr = g_pRenderer->m_pDevice->CreateResource(D3D12_HEAP_TYPE_DEFAULT, Desc, pSubData ? D3D12_RESOURCE_STATE_COPY_DEST : UPLOADED_TEXTURE_STATE,
                                                             nullptr, pSubData ? ED3D12Memory::Placed : ED3D12Memory::Committed,
                                                             L"XRenderD3D12 texture", Memory);
   if (FAILED(hr))
@@ -717,7 +718,7 @@ CD3D12Texture *CD3D12Upload::CreateRenderTarget(int nWidth, int nHeight, DXGI_FO
   wchar_t szName[64];
   swprintf_s(szName, L"XRenderD3D12 render target %dx%d, format %d", nWidth, nHeight, (int)Format);
   CD3D12Resource Memory;
-  HRESULT hr = g_pRenderer->m_pDevice->CreateResource(D3D12_HEAP_TYPE_DEFAULT, Desc, TEXTURE_STATE, &Clear, ED3D12Memory::Committed, szName, Memory);
+  HRESULT hr = g_pRenderer->m_pDevice->CreateResource(D3D12_HEAP_TYPE_DEFAULT, Desc, TARGET_STATE, &Clear, ED3D12Memory::Committed, szName, Memory);
   if (FAILED(hr))
   {
     iLog->LogError("XRenderD3D12: CreateResource (render target %dx%d, format %d) failed (0x%08X)",
@@ -742,7 +743,7 @@ CD3D12Texture *CD3D12Upload::CreateRenderTarget(int nWidth, int nHeight, DXGI_FO
   pTex->m_nSRV = g_pRenderer->m_pDescriptors->AllocSRV(pTex->m_pResource, &SRV);
   // Its state kept by the device (SetOffscreenTargets, the bound targets' and the passes' Require; ReleaseTexture
   // forgets it).
-  g_pRenderer->m_pDevice->TrackState(pTex->m_pResource, TEXTURE_STATE);
+  g_pRenderer->m_pDevice->TrackState(pTex->m_pResource, TARGET_STATE);
   return pTex;
 }
 
@@ -870,9 +871,9 @@ void CD3D12Upload::UpdateTexture(CD3D12Texture *pTex, int nFace, int nMip, int x
   From.PlacedFootprint.Offset += Staging.nOffset;
 
   g_pRenderer->m_pDevice->CheckUntracked(pTex->m_pResource, "UpdateTexture");
-  Barrier(pTex->m_pResource, nSubresource, TEXTURE_STATE, D3D12_RESOURCE_STATE_COPY_DEST);
+  Barrier(pTex->m_pResource, nSubresource, UPLOADED_TEXTURE_STATE, D3D12_RESOURCE_STATE_COPY_DEST);
   m_pCmdList->CopyTextureRegion(&Dst, (UINT)x, (UINT)y, 0, &From, nullptr);
-  Barrier(pTex->m_pResource, nSubresource, D3D12_RESOURCE_STATE_COPY_DEST, TEXTURE_STATE);
+  Barrier(pTex->m_pResource, nSubresource, D3D12_RESOURCE_STATE_COPY_DEST, UPLOADED_TEXTURE_STATE);
 }
 
 void CD3D12Upload::ReleaseTexture(CD3D12Texture *pTex)

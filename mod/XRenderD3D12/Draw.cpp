@@ -502,6 +502,8 @@ void CD3D12Renderer::DrawImmediate(const SPipelineKey &Key, const SDrawConstants
     return;
   const uint32 nVBSize = (uint32)nStride * nVerts;
   const SD3D12FrameAlloc VBMem = m_pUpload->AllocFrame(nVBSize, 16);
+  if (!VBMem.IsOk())
+    return;
   memcpy(VBMem.pCPU, pVerts, nVBSize);
   const D3D12_VERTEX_BUFFER_VIEW VB = { VBMem.nGPU, nVBSize, (UINT)nStride };
 
@@ -511,6 +513,8 @@ void CD3D12Renderer::DrawImmediate(const SPipelineKey &Key, const SDrawConstants
   {
     const uint32 nIBSize = (uint32)nInds * sizeof(ushort);
     const SD3D12FrameAlloc IBMem = m_pUpload->AllocFrame((nIBSize + 3) & ~3u, 4);
+    if (!IBMem.IsOk())
+      return;
     memcpy(IBMem.pCPU, pInds, nIBSize);
     const D3D12_INDEX_BUFFER_VIEW IB = { IBMem.nGPU, nIBSize, DXGI_FORMAT_R16_UINT };
     DrawGeometry(FullKey, dc, eTopology, VB, &IB, nInds);

@@ -113,7 +113,7 @@ bool CD3D12Renderer::BeginHdrStats()
   // zeros from the frame memory) and writable by the kernels.
   ReadHdrStats();
   const SD3D12FrameAlloc Zeros = m_pUpload->AllocFrame(WORDS_BYTES, 256);
-  if (!Zeros.pCPU)
+  if (!Zeros.IsOk())
     return false;
   memset(Zeros.pCPU, 0, WORDS_BYTES);
   m_pDevice->EndOffscreen();

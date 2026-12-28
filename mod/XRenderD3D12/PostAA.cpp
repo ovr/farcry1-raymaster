@@ -276,14 +276,14 @@ bool CD3D12Renderer::DrawSmaaPasses(ID3D12Resource *pCopy, int w, int h, int nQu
     const SD3D12SubData Area = { areaTexBytes, AREATEX_PITCH };
     m_pSmaaArea = m_pUpload->CreateTexture(AREATEX_WIDTH, AREATEX_HEIGHT, 1, DXGI_FORMAT_R8G8_UNORM, false, &Area);
     if (m_pSmaaArea)
-      m_pDevice->TrackState(m_pSmaaArea->m_pResource, PS_READ);
+      m_pDevice->TrackState(m_pSmaaArea->m_pResource, UPLOADED_TEXTURE_STATE);
   }
   if (!m_pSmaaSearch)
   {
     const SD3D12SubData Search = { searchTexBytes, SEARCHTEX_PITCH };
     m_pSmaaSearch = m_pUpload->CreateTexture(SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, 1, DXGI_FORMAT_R8_UNORM, false, &Search);
     if (m_pSmaaSearch)
-      m_pDevice->TrackState(m_pSmaaSearch->m_pResource, PS_READ);
+      m_pDevice->TrackState(m_pSmaaSearch->m_pResource, UPLOADED_TEXTURE_STATE);
   }
   if (m_pSmaaEdges && (m_pSmaaEdges->m_nWidth != w || m_pSmaaEdges->m_nHeight != h))
     ReleaseSmaa(false);

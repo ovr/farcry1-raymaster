@@ -27,6 +27,9 @@
 #include <vector>
 #include "D3D12Device.h"
 
+//! The state of an uploaded texture between uploads: sampled by pixels and by the rays' kernels.
+constexpr D3D12_RESOURCE_STATES UPLOADED_TEXTURE_STATE = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+
 //! Memory for the current frame only.
 struct SD3D12FrameAlloc
 {
@@ -34,6 +37,10 @@ struct SD3D12FrameAlloc
   D3D12_GPU_VIRTUAL_ADDRESS nGPU;
   ID3D12Resource *pResource;
   uint64 nOffset;                     //!< in pResource
+  //! No memory: pCPU can be written, the GPU reads zeros (constants), at most ZERO_BYTES of them.
+  bool bFailed = false;
+
+  bool IsOk() const { return pCPU && !bFailed; }
 };
 
 //! A buffer in the default heap (vertices, indices), in the state VERTEX_AND_CONSTANT_BUFFER |

@@ -419,7 +419,7 @@ bool CD3D12Device::Resize(int nWidth, int nHeight)
 {
   if (!m_pSwapChain)
     return false;
-  if (nWidth <= 0 || nHeight <= 0 || (nWidth == m_nWidth && nHeight == m_nHeight))
+  if (nWidth <= 0 || nHeight <= 0 || (nWidth == m_nWidth && nHeight == m_nHeight && m_pBackBuffers[0]))
     return true;
   const bool bInFrame = m_bInFrame;
   if (bInFrame)
@@ -428,15 +428,25 @@ bool CD3D12Device::Resize(int nWidth, int nHeight)
   ReleaseSceneTargets();
   SetHdrTarget(false);
   ReleaseSwapChainBuffers();
-  if (Failed(m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, nWidth, nHeight, m_SwapChainFormat,
-    m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0), "IDXGISwapChain::ResizeBuffers"))
-    return false;
-  m_nWidth = nWidth;
-  m_nHeight = nHeight;
-  const bool bOk = CreateSwapChainBuffers();
+  const UINT nFlags = m_bTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+  bool bOk = !Failed(m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, nWidth, nHeight, m_SwapChainFormat, nFlags), "IDXGISwapChain::ResizeBuffers");
+  if (bOk)
+  {
+    m_nWidth = nWidth;
+    m_nHeight = nHeight;
+  }
+  else  // the size before again
+    m_pSwapChain->ResizeBuffers(D3D12_BACKBUFFERS, m_nWidth, m_nHeight, m_SwapChainFormat, nFlags);
+  bOk = CreateSwapChainBuffers() && bOk;
   if (bInFrame)
     BeginFrame();
   return bOk;
+}
+
+void CD3D12Device::Execute(ID3D12CommandQueue *pQueue, ID3D12CommandList *pList)
+{
+  if (!m_bRemovedReported && SUCCEEDED(m_pDevice->GetDeviceRemovedReason()))
+    pQueue->ExecuteCommandLists(1, &pList);
 }
 
 uint64 CD3D12Device::Signal()
@@ -461,10 +471,19 @@ void CD3D12Device::WaitForValue(ID3D12Fence *pFence, uint64 nValue)
   if (pFence->GetCompletedValue() >= nValue)
     return;
   pFence->SetEventOnCompletion(nValue, m_hFenceEvent);
-  if (WaitForSingleObject(m_hFenceEvent, 10000) == WAIT_TIMEOUT)
+  // The event may be an earlier wait's: the fence's value decides. A slow GPU (a debugger's capture, no TDR) is waited
+  // for: the memory it still reads is written next.
+  while (pFence->GetCompletedValue() < nValue)
   {
-    iLog->LogError("XRenderD3D12: the GPU did not finish within 10 s (device removed reason 0x%08X)", (unsigned)m_pDevice->GetDeviceRemovedReason());
-    ReportDeviceRemoved(S_OK, "a wait for the GPU");
+    if (WaitForSingleObject(m_hFenceEvent, 10000) != WAIT_TIMEOUT)
+      continue;
+    const HRESULT hrReason = m_pDevice->GetDeviceRemovedReason();
+    iLog->LogError("XRenderD3D12: the GPU did not finish within 10 s (device removed reason 0x%08X)", (unsigned)hrReason);
+    if (FAILED(hrReason))
+    {
+      ReportDeviceRemoved(S_OK, "a wait for the GPU");
+      return;
+    }
   }
 }
 
@@ -1849,12 +1868,11 @@ void CD3D12Device::EndFrame(bool bPresent, bool bVSync)
   m_pCmdList->Close();
   if (g_pRenderer->m_pUpload)
     g_pRenderer->m_pUpload->Flush();
-  ID3D12CommandList *pList = m_pCmdList.Get();
-  m_pQueue->ExecuteCommandLists(1, &pList);
+  Execute(m_pQueue.Get(), m_pCmdList.Get());
   OnFrameListExecuted();
   HRESULT hr = S_OK;
   m_fPresentMs = 0;
-  if (bPresent)
+  if (bPresent && !m_bRemovedReported)
   {
     FRAME_PROFILER("CD3D12Device::EndFrame:Present", iSystem, PROFILE_RENDERER);
     const double fStart = NowMs();
@@ -1918,8 +1936,7 @@ void CD3D12Device::SubmitAsyncCompute()
     g_pRenderer->m_pUpload->Flush();
   m_pQueue->Signal(m_pUploadFence.Get(), ++m_nUploadFence);
   m_pComputeQueue->Wait(m_pUploadFence.Get(), m_nUploadFence);
-  ID3D12CommandList *pCompute = m_pComputeList.Get();
-  m_pComputeQueue->ExecuteCommandLists(1, &pCompute);
+  Execute(m_pComputeQueue.Get(), m_pComputeList.Get());
   m_pComputeQueue->Signal(m_pComputeFence.Get(), ++m_nComputeFence);
   m_bComputePending = true;
 }
@@ -1937,8 +1954,7 @@ void CD3D12Device::WaitAsyncCompute()
   m_pCmdList->Close();
   if (g_pRenderer->m_pUpload)
     g_pRenderer->m_pUpload->Flush();
-  ID3D12CommandList *pList = m_pCmdList.Get();
-  m_pQueue->ExecuteCommandLists(1, &pList);
+  Execute(m_pQueue.Get(), m_pCmdList.Get());
   OnFrameListExecuted();
   QueueWaitAsyncCompute();
   ContinueCmdList();
@@ -1993,8 +2009,7 @@ void CD3D12Device::FlushFrame()
   m_pCmdList->Close();
   if (g_pRenderer->m_pUpload)
     g_pRenderer->m_pUpload->Flush();
-  ID3D12CommandList *pList = m_pCmdList.Get();
-  m_pQueue->ExecuteCommandLists(1, &pList);
+  Execute(m_pQueue.Get(), m_pCmdList.Get());
   OnFrameListExecuted();
   QueueWaitAsyncCompute();
   WaitForFence(Signal());
@@ -2335,8 +2350,7 @@ bool CD3D12Device::ReadBackTexture(ID3D12Resource *pTexture, D3D12_RESOURCE_STAT
   else
   {
     m_pCmdList->Close();
-    ID3D12CommandList *pList = m_pCmdList.Get();
-    m_pQueue->ExecuteCommandLists(1, &pList);
+    Execute(m_pQueue.Get(), m_pCmdList.Get());
     WaitForFence(Signal());
   }
 

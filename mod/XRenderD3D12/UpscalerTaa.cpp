@@ -189,7 +189,7 @@ public:
     memcpy(Consts.vCas0, Cas0, sizeof(Cas0));
     memcpy(Consts.vCas1, Cas1, sizeof(Cas1));
     const SD3D12FrameAlloc CB = g_pRenderer->m_pUpload->AllocFrame(sizeof(Consts), 256);
-    if (!CB.pCPU)
+    if (!CB.IsOk())
       return false;
     memcpy(CB.pCPU, &Consts, sizeof(Consts));
 
