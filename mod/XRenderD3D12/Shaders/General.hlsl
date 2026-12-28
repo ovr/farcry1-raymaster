@@ -1583,7 +1583,10 @@ float4 ShadePixel(SVertexOutput In)
   if (HasFlag2(DF2_ADD_TEX4))
   {
     float4 vTex4 = SampleUV0(g_Draw.nTex4, XR_SAMPLER_LINEAR_WRAP, vUVf + float2(g_DrawExt.vTexMat0.w, g_DrawExt.vTexMat1.w));
-    vColor.rgb += vTex4.rgb * g_DrawExt.vAddColor.rgb + g_DrawExt.vAddColor.w;
+    const float3 vAdd = vTex4.rgb * g_DrawExt.vAddColor.rgb + g_DrawExt.vAddColor.w;
+    vColor.rgb += vAdd;
+    // (kept from the metals' diffuse share below, as the highlights: a lamp's glow is no reflected light)
+    vHigh += vAdd;
 #ifdef XR_PT
     s_vPTEmission += vTex4.rgb * g_DrawExt.vAddColor.rgb + g_DrawExt.vAddColor.w;
 #endif
@@ -1682,7 +1685,10 @@ float4 ShadePixel(SVertexOutput In)
 #endif
   }
   if (HasFlag2(DF2_ALPHA_GLOW))
+  {
     vColor.rgb += vTex.rgb * vTex.a;
+    vHigh += vTex.rgb * vTex.a;
+  }
 #ifdef XR_PT
   if (HasFlag2(DF2_ALPHA_GLOW))
     s_vPTEmission += vTex.rgb * vTex.a;

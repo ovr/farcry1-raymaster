@@ -15,7 +15,9 @@
 //	receiver, P's depth along Z is at most R's plus their heights'
 //	difference over Z.z. The camera towards the sun ends there instead of
 //	at the main view's far plane. The unit tests (CascadeCullTests.cpp)
-//	hold both to that.
+//	hold both to that. NeedsBehind: whether a caster on the far side of
+//	the view from the sun, which the camera towards the sun does not see,
+//	can shade what the view sees (d3d12_CascadeBehind).
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -58,6 +60,18 @@ namespace CascadeCull
       return fView;
     const float fFar = fReceiverDepth + std::max(fCasterTop - fReceiverLow, 0.0f) / fSunZ + FAR_MARGIN_M;
     return std::clamp(fFar, 1.0f, fView);
+  }
+
+  //! Whether a caster can shade a receiver in the view's frustum (Corners: its four edges' directions from the camera)
+  //! though the camera towards the sun Z (a unit vector) with the half angle fHalfFovDeg does not see it. P = R + t * Z
+  //! is in that camera's cone wherever R is, so none while all of the frustum lies in the cone (it does with its edges).
+  inline bool NeedsBehind(const float (&Corners)[4][3], const float (&Z)[3], float fHalfFovDeg)
+  {
+    const float fCos = cosf(fHalfFovDeg * 0.017453293f);
+    for (const float (&c)[3] : Corners)
+      if (c[0] * Z[0] + c[1] * Z[1] + c[2] * Z[2] < fCos * sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]))
+        return true;
+    return false;
   }
 }
 

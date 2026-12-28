@@ -1811,7 +1811,8 @@ void CD3D12Renderer::DrawLeafItem(const SRenderItem &it)
     if (bTerrain)
       Set4(dc.vColor, 1, 1, 1, 1);
     else
-      Set4(dc.vColor, MatColor.r * pObj->m_Color.r, MatColor.g * pObj->m_Color.g, MatColor.b * pObj->m_Color.b, 1);
+      Set4(dc.vColor, MatColor.r * pObj->m_Color.r, MatColor.g * pObj->m_Color.g, MatColor.b * pObj->m_Color.b,
+           bBlended && !it.bFade ? (Props.bNoOpacity ? 1.0f : GetOpacity(it.pRes)) * pObj->m_Color.a : 1.0f);
     Set4(dc.vAmbient, 0, 0, 0, bTerrain ? 1.0f : 2.0f);
     // Its rays (d3d12_RTLightShadows) end further short of it: its picture draws its fitting's shade.
     SetPointLight(dc, 0, pLight, pObj, vCenter, r, CV_d3d12_RTProjectorShadowGap);
@@ -2155,6 +2156,18 @@ bool CD3D12Renderer::AddLightmapLamps(SDrawConstants &dc, const CCObject *pObj, 
   GetLightSphere(World, pLB, vCenter, r);
   const uint32 nBefore = (dc.nFlags2 & DF2_LIGHTMAP_LIGHTS) ? dc.nLights : 0;
   uint32 n = nBefore;
+  // Which lamps reach it: by its box where it stands, turned and scaled (vCenter and r are the original's, neither).
+  Vec3 vReach = vCenter;
+  float fReach = r;
+  const CLeafBuffer *pVC = pLB->GetVertexContainer();
+  if (pVC->m_vBoxMin.x <= pVC->m_vBoxMax.x)
+  {
+    const float *m = World.data;
+    const Vec3 c = (pVC->m_vBoxMin + pVC->m_vBoxMax) * 0.5f;
+    vReach = Vec3(c.x * m[0] + c.y * m[4] + c.z * m[8] + m[12], c.x * m[1] + c.y * m[5] + c.z * m[9] + m[13],
+                  c.x * m[2] + c.y * m[6] + c.z * m[10] + m[14]);
+    fReach = r * std::max({ Vec3(m[0], m[1], m[2]).GetLength(), Vec3(m[4], m[5], m[6]).GetLength(), Vec3(m[8], m[9], m[10]).GetLength() });
+  }
   for (size_t i = 0; i < Lights.size() && i < 32 && n < XR_MAX_DRAW_LIGHTS; i++)
   {
     const CDLight *pLight = Lights[i];
@@ -2162,7 +2175,7 @@ bool CD3D12Renderer::AddLightmapLamps(SDrawConstants &dc, const CCObject *pObj, 
         (pLight->m_Flags & (DLF_HEATSOURCE | DLF_LIGHTSOURCE)) == DLF_HEATSOURCE || !(pObj->m_DynLMMask & (1u << i)))
       continue;
     // Not where it cannot reach (its sphere off the object's).
-    if ((pLight->m_Origin - vCenter).GetLength() > pLight->m_fRadius + r)
+    if ((pLight->m_Origin - vReach).GetLength() > pLight->m_fRadius + fReach)
       continue;
     SetPointLight(dc, n, pLight, pObj, vCenter, r);
     dc.vLightPos[n][3] = XR_LIGHT_LIGHTMAP_LAMP;

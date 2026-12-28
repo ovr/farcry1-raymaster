@@ -897,6 +897,15 @@ system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
   the same 450 parts at 511 m as at 1,500), and it changes what the engine loads (Pier: 2,350
   textures instead of 2,357, the same frames), so it stays off unless asked for (2).
 
+  `d3d12_CascadeBehind` (1): the camera towards the sun sees only the casters on the sun's side of
+  the view. With the sun behind it, a palm beside the picture 11 m ahead and more stood on the far
+  side and lost its sharp shadow at the picture's edge until the camera turned to it. Where an edge
+  of the view's frustum is more than 80 degrees off the sun (`CascadeCull::NeedsBehind`), a second
+  camera from the same place looks away from the sun, as far as the cascades reach, for the full
+  set, the static casters and the rays. The frame dump has its parts. Vegetation that the engine
+  already draws as a far sprite nearer than `d3d12_ShadowDistance` casts none: with
+  `r_DrawDistance` 1 the sprites start farther off than the cascades reach on the game's levels.
+
   Lit objects take the sun from the full set. Light maps and the terrain, whose light has the
   static world's shadows already, take it from the live set; the terrain is darkened to the
   colour of the engine's shadows on it (`EntityShadowOnTerrain`, which fade out where the
