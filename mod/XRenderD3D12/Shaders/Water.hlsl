@@ -908,10 +908,8 @@ float WaterFoam(float2 P, float fDepth, float fPath, float fWake, out float fWhi
     // under a moon, d3d12_WaterSurfNight).
     if (g_DrawExt.vTexGen1V.z > 0)
     {
-      const float fBreak = g_DrawExt.vTexGen1V.z / fIndex, fCycle = g_DrawExt.vTexGen1V.w + 0.6 * FoamValueNoise(P / 40);
-      const float fSurf = SurfFoam(fDepth, fBreak, fCycle);
-      if (fSurf > 0)
-        fShore = max(fShore, saturate(fSurf * SurfClumps(P, fDepth, fBreak, fCycle)) * g_DrawExt.vTexMat1.w);
+      const float fBreak = g_DrawExt.vTexGen1V.z / fIndex, fCycle = SurfCycle(P, g_DrawExt.vTexGen1V.w);
+      fShore = max(fShore, SurfAmount(P, fDepth, fBreak, fCycle) * g_DrawExt.vTexMat1.w);
     }
     fShore *= fOpen;
   }
@@ -1098,10 +1096,14 @@ float4 ShadeWater(SWaterOutput In)
   // Displaced by the waves, less in shallow water and with distance; a displaced sample in front
   // of the surface (the shore, an object) keeps the undisplaced one. The ocean from below bends the
   // world above far more, in large smooth swells: by the same waves four times as large.
-  float2 vOffset;
+  float2 vOffset = 0;
   if (bBelow && g_DrawExt.vParams3.w == 0)
-    vOffset = WaveNormal(In.vWorldPos.xy * 0.25, g_Frame.vTime.x * 0.25, g_DrawExt.vParams0.x).xy * 1.5 * saturate(fThick0 * 0.5) /
-              (1 + fSurface * 0.1);
+  {
+    // (with d3d12_WaterVolume Snell's window shows the world above instead: SceneAbove)
+    if (g_DrawExt.vAddColor.w <= 0)
+      vOffset = WaveNormal(In.vWorldPos.xy * 0.25, g_Frame.vTime.x * 0.25, g_DrawExt.vParams0.x).xy * 1.5 * saturate(fThick0 * 0.5) /
+                (1 + fSurface * 0.1);
+  }
   else
     vOffset = N.xy * g_DrawExt.vParams2.w * saturate(fThick0 * 0.5) / (1 + fSurface * 0.05);
   float2 vUV = vUV0 + vOffset;
@@ -1139,7 +1141,7 @@ float4 ShadeWater(SWaterOutput In)
   // The foam on the FFT ocean seen from above (d3d12_WaterFoam, vTexGen1U.x; WaterFoam): the share of the pixel white
   // (its textures' derivatives outside the branches).
   float fFoam = 0, fWhitecaps = 0, fShoreFoam = 0, fFoamShade = 1;
-  if (g_DrawExt.vTexGen1U.x > 0)
+  if (g_DrawExt.vTexGen1U.x > 0 && (FoamQuadAny(!bBelow) || g_DrawExt.vParams0.z == 34 || g_DrawExt.vParams0.z == 35))
   {
     // On the ocean's grid the still water's depth over the scene behind and the view's path under the level to it (as
     // the flat disc's: the scene behind a raised crest may be above the water, a boat's side, which no wave breaks on;
@@ -1161,10 +1163,17 @@ float4 ShadeWater(SWaterOutput In)
       // clear) or the floor behind lies off the level's terrain (its heights' map, vLightSpec[3].z > 0): the engine's filler
       // past the map's edge, which rises through the level far out. The shore's foam drew a thin torn line across the open
       // sea where it crosses the level (Training's bay 670-700 m off); the original draws no foam there.
+      // On the map too the engine's floor disc round the camera (vLightSpec[5].y m, a 12-gon) rises to the level at its
+      // edge: there the terrain's heights in its place.
       if (g_DrawExt.vLightSpec[5].y > 0 && (fRawBehind0 >= 1 || (g_DrawExt.vLightSpec[3].z > 0 && GridTerrainDepth(vFloor.xy) >= 1e4)))
         fFoamDepth = 1e4;
       else
-        fFoamDepth = max(g_DrawExt.vLightSpec[0].y - GridBehindZ(FoamFloorZ(vFloor), In.vWorldPos), 0);
+      {
+        float fFloorZ = FoamFloorZ(vFloor);
+        if (g_DrawExt.vLightSpec[5].y > 0 && g_DrawExt.vLightSpec[3].z > 0 && length(vFloor.xy - vCamera.xy) >= 0.95 * g_DrawExt.vLightSpec[5].y)
+          fFloorZ = g_DrawExt.vLightSpec[0].y - GridTerrainDepth(vFloor.xy);
+        fFoamDepth = max(g_DrawExt.vLightSpec[0].y - GridBehindZ(fFloorZ, In.vWorldPos), 0);
+      }
       fFoamPath = fFoamDepth / max(V.z, 0.01);
     }
     fFoam = WaterFoam(In.vWorldPos.xy, fFoamDepth, fFoamPath, fWakeFoam, fWhitecaps, fShoreFoam, fFoamShade);
@@ -1242,7 +1251,7 @@ float4 ShadeWater(SWaterOutput In)
       float c = saturate(dot(N, V));
       if (fVar > 0)
         c = sqrt(c * c + fVar);
-      F = 0.02 + 0.98 * pow(1 - c, 5);
+      F = WaterFresnel(c);
     }
     F *= g_DrawExt.vParams0.y;
     float3 R = reflect(-V, N);

@@ -225,11 +225,15 @@ std::optional<SGeomDraw> CD3D12Renderer::SetupOceanGrid(SDrawConstants &dc, cons
     Set4(dc.vLightAtten[n], b.fHalfA / WAKE_HALF_SHARE, b.fHalfB / WAKE_HALF_SHARE, 0, 0);
   }
 
-  // Water.hlsl's OceanGridVertex: x 1 (the grid), the level, the disc's radius, the bodies; the grid's centre, the
+  // The grid's edge: the disc's, at least the corners of the far plane (Rebellion's wide view from above saw the disc's
+  // edge bend the horizon at the picture's side).
+  const float fTanX = 1 / std::max(fabsf(m_ProjMatrix.data[0]), 1e-3f), fTanY = 1 / std::max(fabsf(m_ProjMatrix.data[5]), 1e-3f);
+  const float fRadius = std::max(Disc.fRadius[Disc.nRings - 1], m_Camera.GetZMax() * sqrtf(1 + fTanX * fTanX + fTanY * fTanY));
+  // Water.hlsl's OceanGridVertex: x 1 (the grid), the level, its edge's radius, the bodies; the grid's centre, the
   // terrain's heights, the camera's height over the level; each cascade's height (m) for its texels' height channel and
   // the alpha table's rows a doubling; the wakes' heights (as their view, SetWakeConstants's vLightPos), the terrain's uv
   // of the world; the table (its rings of the disc, its number of the grid's rings).
-  Set4(dc.vLightSpec[0], 1, fLevel, Disc.fRadius[Disc.nRings - 1], (float)Bodies.size());
+  Set4(dc.vLightSpec[0], 1, fLevel, fRadius, (float)Bodies.size());
   Set4(dc.vLightSpec[1], (float)Disc.fX, (float)Disc.fY, 0, m_Camera.GetPos().z - fLevel);
   SetUint(dc.vLightSpec[1][2], bTerrain ? (uint32)g.pTerrain->m_nSRV : 0u);
   for (int c = 0; c < XR_OCEAN_CASCADES; c++)
@@ -242,10 +246,10 @@ std::optional<SGeomDraw> CD3D12Renderer::SetupOceanGrid(SDrawConstants &dc, cons
   Set4(dc.vLightSpec[4], 0, 0, (float)Disc.nRings, (float)g.Rings.size());
   SetUint(dc.vLightSpec[4][0], (uint32)nTableSRV);
   SetUint(dc.vLightSpec[4][1], (uint32)nTableOffset);
-  // The foam's floor (Water.hlsl's FoamFloorZ): within this of the terrain's heights, those heights; y 1: no shore where nothing
-  // is drawn behind the surface or the floor lies off the level's terrain (d3d12_WaterFoamFar); z 1: no ocean's foam on the
-  // ponds cut off from the sea (d3d12_WaterFoamPonds, GridOpenShare).
-  Set4(dc.vLightSpec[5], bTerrain ? std::max(CV_d3d12_WaterFoamTerrain, 0.0f) : 0.0f, CV_d3d12_WaterFoamFar > 0 ? 1.0f : 0.0f,
+  // The foam's floor (Water.hlsl's FoamFloorZ): within this of the terrain's heights, those heights; y: no shore where nothing
+  // is drawn behind the surface, the floor lies off the level's terrain or by the edge of the engine's floor disc, this far from
+  // the camera (d3d12_WaterFoamFar); z 1: no ocean's foam on the ponds cut off from the sea (d3d12_WaterFoamPonds).
+  Set4(dc.vLightSpec[5], bTerrain ? std::max(CV_d3d12_WaterFoamTerrain, 0.0f) : 0.0f, CV_d3d12_WaterFoamFar > 0 ? m_Camera.GetZMax() : 0.0f,
        bTerrain && CV_d3d12_WaterFoamPonds > 0 ? 1.0f : 0.0f, 0);
   // The ponds' ripple (d3d12_WaterPondRipple; Water.hlsl's PondRippleSlopes): on the ponds cut off from the sea the
   // original's in place of the waves, w its slopes' RMS; the texture array of its frames, the frame (blended into the

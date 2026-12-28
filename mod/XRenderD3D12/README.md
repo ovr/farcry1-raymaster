@@ -2367,8 +2367,12 @@ and lists theirs (`NamesObjects`).
     behind lies off the level's terrain, off its heights' map (`d3d12_WaterFoamFar`, 1; 0 the foam of
     that floor; step 344). Past the map's edge the engine draws a filler that rises through the
     level far out, and the shore's foam laid a thin torn white line across Training's open sea where
-    it crosses the level 670-700 m off, which the original does not show. Tests: `render_tests`
-    suite `farfoam` (the line's pixels in the bay's frames: 8-11 with it, 520-770 without).
+    it crosses the level 670-700 m off, which the original does not show. On the map too the
+    engine's disc of the sea's floor round the camera, a 12-gon as wide as the view distance, rises
+    to the level at its edge and drew such a line 580-700 m off, moving with the camera: from 0.95
+    of the view distance on the foam takes the level's heights instead of that floor. Tests:
+    `render_tests` suite `farfoam` (the line's pixels in the bay's frames: 8-11 with it, 520-770
+    without).
   - No whitecaps, shore's foam or surf on the ponds and lakes the level's terrain cuts off from the
     sea (`d3d12_WaterFoamPonds`, 1; 0 the sea's foam on them too; step 348; `WaterBodies.h`). The
     engine's water is one plane at the level's water level over the whole level: a pond is a hollow
