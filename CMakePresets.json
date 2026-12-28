@@ -4,14 +4,14 @@
   "configurePresets": [
     {
       "name": "x86",
-      "displayName": "Win32 (Far Cry 1.4, STLport)",
+      "displayName": "Win32 (Far Cry 1.4, STLport; no longer worked on)",
       "generator": "Visual Studio 17 2022",
       "architecture": { "value": "Win32", "strategy": "set" },
       "binaryDir": "${sourceDir}/build/x86"
     },
     {
       "name": "x64",
-      "displayName": "x64 (compile-only)",
+      "displayName": "x64 (Bin64, the one in use)",
       "generator": "Visual Studio 17 2022",
       "architecture": { "value": "x64", "strategy": "set" },
       "binaryDir": "${sourceDir}/build/x64"

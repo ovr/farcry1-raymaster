@@ -108,10 +108,11 @@ void Trace_Open(const char *szFileName)
 {
   if (s_pTraceFile)
     return;
+  // Also without the log (a folder that can't be written to): the hooks' fast path is this thread's.
+  s_dwMainThread = GetCurrentThreadId();
   s_pTraceFile = fopen(szFileName, "wt");
   if (!s_pTraceFile)
     return;
-  s_dwMainThread = GetCurrentThreadId();
   SYSTEMTIME st;
   GetLocalTime(&st);
   Trace_Write("XRenderD3D9Traced trace, %04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);

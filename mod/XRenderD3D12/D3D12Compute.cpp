@@ -107,7 +107,7 @@ struct SKernel
   bool bRays;       //!< the root signature with rays (DispatchRays)
   bool bWide;       //!< the wide root signature (DispatchWide)
 };
-const SKernel s_Kernels[eD3D12K_Num] =
+const SKernel s_Kernels[] =
 {
   { "XeGTAO prefilter depths", g_Gtao_PrefilterDepths_CS, sizeof(g_Gtao_PrefilterDepths_CS) },
   { "XeGTAO normals", g_Gtao_Normals_CS, sizeof(g_Gtao_Normals_CS) },

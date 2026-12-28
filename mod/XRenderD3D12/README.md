@@ -4,6 +4,11 @@ Our renderer on Direct3D 12 (x64). How to build, load and check it: `AGENTS.md`.
 reference of its features and console variables. The list of the options, for players and the
 system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
 
+The tests named here are of two kinds. The unit tests (`Tests/`, run with `ctest`) are in the
+repository. The `render_tests` suites, their scenes and the time demos run the game and compare its
+frames: they need the game's own levels and are kept with the author's local notes (`research/`),
+not in the repository.
+
 ## Window and full screen
 
 - The window: the video options set `r_Width`, `r_Height` and `r_Fullscreen` while the game runs
@@ -993,8 +998,9 @@ system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
   each 2 x 2 pixels, 3 for each pixel), `d3d12_AORadius` (1 m),
   `d3d12_AOStrength` (1, the exponent of the visibility), `d3d12_AODenoise` (2: XeGTAO's denoise
   passes 0 to 3, CACAO's blur passes 1 to 8, `rt` 0 without its history and filter, else with
-  them); with an upscaler XeGTAO's noise and CACAO's kernel change from frame to frame for it to
-  gather. All are read every frame. `d3d12_AODebug 1` shows
+  them); with an upscaler XeGTAO's noise changes from frame to frame for it to gather. CACAO's kernel
+  stays: AMD's host leaves out its own settings for turning it, and turned past the host the picture
+  flickers 1 to 5 % more with TAA and has no less noise. All are read every frame. `d3d12_AODebug 1` shows
   the factor in grey over the whole frame (with `d3d12_AOApply 1` the visibility to the power of
   the strength, without the fog), 2 the ambient light, 3 the light taken. The frame dump has an
   `ao:` line (with the baked share) and the GPU times an `ao` section. For comparisons, DemoLevel
