@@ -14,7 +14,7 @@ numbers) and applied by Patch Scripts.cmd to FCData/Scripts.pak.
 diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options/Video.lua
 --- a/Scripts/MenuScreens/Options/Video.lua
 +++ b/Scripts/MenuScreens/Options/Video.lua
-@@ -797,6 +797,7 @@
+@@ -807,6 +807,7 @@
  	else
  		UI:DisableWidget( UI.PageOptionsVideo.GUI.widget_RMUpscaleMode );
  	end
@@ -22,12 +22,10 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
  end
  
  
-@@ -910,6 +911,83 @@
- 	end
- end
+@@ -922,6 +923,89 @@
  
-+
-+
+ 
+ 
 +-- Anti-Aliasing (Far Cry RayMaster): with XRenderD3D12 (a renderer that has d3d12_AA) the list is
 +-- its anti-aliasing of the 3D scene without an upscaler, d3d12_AA: None, FXAA, SMAA 1x, CMAA2, TAA, MSAA 2x / 4x / 8x. The renderer reads
 +-- it every frame, so the list stays on in a game and Apply sets it without a restart; it is greyed
@@ -43,7 +41,7 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +
 +UI.PageOptionsVideo.GUI.widget_fsaa.user.Initialize = function( self )
 +	local widget = UI.PageOptionsVideo.GUI.widget_fsaa;
-+	local aa = getglobal( "d3d12_AA" );
++	local aa = RMGetGlobal( "d3d12_AA" );
 +	if( not aa ) then
 +		widget.user.GameInitialize( self );
 +		return;
@@ -67,16 +65,22 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +end
 +
 +UI.PageOptionsVideo.GUI.widget_fsaa.user.DefInitialize = function( self )
-+	if( not getglobal( "d3d12_AA" ) ) then
++	if( not RMGetGlobal( "d3d12_AA" ) ) then
 +		UI.PageOptionsVideo.GUI.widget_fsaa.user.GameDefInitialize( self );
 +		return;
 +	end
-+	UI.PageOptionsVideo.GUI.widget_fsaa:SelectIndex( 1 );
++	-- the renderer's default
++	local widget = UI.PageOptionsVideo.GUI.widget_fsaa;
++	for n = 1, getn( widget.user.RMModes ) do
++		if( widget.user.RMModes[ n ] == "taa" ) then
++			widget:SelectIndex( n );
++		end
++	end
 +end
 +
 +UI.PageOptionsVideo.GUI.widget_fsaa.user.UpdateAssignedGlobals = function( self )
 +	local widget = UI.PageOptionsVideo.GUI.widget_fsaa;
-+	if( not getglobal( "d3d12_AA" ) ) then
++	if( not RMGetGlobal( "d3d12_AA" ) ) then
 +		widget.user.GameUpdateAssignedGlobals( self );
 +		return;
 +	end
@@ -92,7 +96,7 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +-- Greyed out while the Upscaler is not None; called by the Upscaler's UpdateMode as well, so the
 +-- list follows it whichever of the two the page initializes first.
 +UI.PageOptionsVideo.GUI.widget_fsaa.user.RMUpdateEnabled = function()
-+	if( not getglobal( "d3d12_AA" ) ) then
++	if( not RMGetGlobal( "d3d12_AA" ) ) then
 +		return;
 +	end
 +	local upscaler = UI.PageOptionsVideo.GUI.widget_RMUpscaler:GetSelectionIndex();
@@ -103,6 +107,8 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +	end
 +end
 +
- 
- 
++
++
  UI.PageOptionsVideo.GUI.widget_brightness.user.Initialize = function( self )
+ 	local brightness = tonumber( getglobal( "r_Brightness" ) );
+ 	UI.PageOptionsVideo.GUI.widget_brightness:SetValue( brightness );

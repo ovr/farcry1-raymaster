@@ -142,6 +142,7 @@ set(XRENDERD3D12_TESTS_SOURCES
     RayBehindTests.cpp
     SpriteOrderTests.cpp
     ShadowTintTests.cpp
+    DisplayGammaTests.cpp
     UnderwaterBodyTests.cpp
     VegetationLightTests.cpp
     ParallaxTests.cpp

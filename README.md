@@ -76,6 +76,9 @@ Mods for Far Cry, built with the CryENGINE MOD SDK for Far Cry:
     FXAA, SMAA 1x, CMAA2, TAA or MSAA 2x / 4x / 8x, which sets `d3d12_AA`, its anti-aliasing of the 3D scene without an upscaler, in place
     of the game's FSAA modes; on in a game and applied without a relaunch, greyed out while the
     Upscaler is not None (FSR anti-aliases then).
+  - `10-video-no-effect.patch` - with XRenderD3D12 the options that have no effect on it are greyed
+    out in Advanced Video Options (Texture Filter Quality and Anisotropic Filtering: it always
+    filters at its best), and Water Quality has no Ultra High (it draws as Very High).
 
 How to build and run them: `AGENTS.md`.
 

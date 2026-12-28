@@ -170,13 +170,19 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
  			width = 166, height = 24,
  
  			tabstop = 6,
-@@ -664,6 +728,113 @@
- 		g_reload_ui = "cmd_goto_video_options";
- 		UI:Reload( 1 );
- 	end
+@@ -668,6 +732,123 @@
+ 
+ 
+ 
++-- The value of a variable of XRenderD3D12 (Far Cry RayMaster), nil with another renderer. system.cfg
++-- keeps the renderer's variables, so they are there with any renderer after it; d3d12_HDROutputState,
++-- which only the running renderer makes, is not kept.
++function RMGetGlobal( name )
++	if( getglobal( "d3d12_HDROutputState" ) ) then
++		return getglobal( name );
++	end
++	return nil;
 +end
-+
-+
 +
 +-- Upscaler (Far Cry RayMaster): d3d12_Upscaler and d3d12_UpscaleVersion, the upscaler of
 +-- XRenderD3D12's 3D scene: None, FSR (auto: the version AMD FSR picks for the graphics card),
@@ -190,10 +196,10 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +	widget:AddItem( "FSR 3.1" );
 +	widget:AddItem( "FSR 4" );
 +
-+	local upscaler = getglobal( "d3d12_Upscaler" );
++	local upscaler = RMGetGlobal( "d3d12_Upscaler" );
 +	local index = 1;
 +	if( upscaler and strlower( upscaler ) == "fsr" ) then
-+		local version = tonumber( getglobal( "d3d12_UpscaleVersion" ) );
++		local version = tonumber( RMGetGlobal( "d3d12_UpscaleVersion" ) );
 +		if( version == 3 ) then
 +			index = 3;
 +		elseif( version == 4 ) then
@@ -222,7 +228,7 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +	local widget = UI.PageOptionsVideo.GUI.widget_RMUpscaler;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's setting stays as it is
-+	if( not getglobal( "d3d12_Upscaler" ) or not index or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_Upscaler" ) or not index or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	if( index == 1 ) then
@@ -238,7 +244,7 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +-- The mode's list is greyed out while the upscaler is None (and with another renderer).
 +UI.PageOptionsVideo.GUI.widget_RMUpscaler.user.UpdateMode = function()
 +	local index = UI.PageOptionsVideo.GUI.widget_RMUpscaler:GetSelectionIndex();
-+	if( getglobal( "d3d12_UpscaleMode" ) and index and index > 1 ) then
++	if( RMGetGlobal( "d3d12_UpscaleMode" ) and index and index > 1 ) then
 +		UI:EnableWidget( UI.PageOptionsVideo.GUI.widget_RMUpscaleMode );
 +	else
 +		UI:DisableWidget( UI.PageOptionsVideo.GUI.widget_RMUpscaleMode );
@@ -259,7 +265,7 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +	widget:AddItem( "Performance" );
 +	widget:AddItem( "Ultra Performance" );
 +
-+	local mode = tonumber( getglobal( "d3d12_UpscaleMode" ) );
++	local mode = tonumber( RMGetGlobal( "d3d12_UpscaleMode" ) );
 +	if( not mode or mode < 0 or mode > 4 ) then
 +		mode = 0;
 +	end
@@ -276,11 +282,15 @@ diff --git a/Scripts/MenuScreens/Options/Video.lua b/Scripts/MenuScreens/Options
 +	local widget = UI.PageOptionsVideo.GUI.widget_RMUpscaleMode;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's setting stays as it is
-+	if( not getglobal( "d3d12_UpscaleMode" ) or not index or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_UpscaleMode" ) or not index or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	setglobal( "d3d12_UpscaleMode", index - 1 );
 +	widget.user.shownIndex = index;
- end
- 
- 
++end
++
++
++
+ UI.PageOptionsVideo.GUI.widget_fsaa.user.Initialize = function( self )
+ 	-- initalize widget
+ 	UI.PageOptionsVideo.GUI.widget_fsaa:Clear();

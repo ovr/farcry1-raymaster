@@ -174,6 +174,7 @@ typedef float float4x4_t[16];
 #define HDR_LINEAR          0x00000400  //!< with HDR_RESOLVE or HDR_BLOOM_DOWN: tex0 holds light (the scene's upscaled, d3d12_UpscaleHdr), not the game's colours
 #define HDR_SCENE_LIGHT     0x00000800  //!< the scene tex0's light, not exposed, for an upscaler (d3d12_UpscaleHdr): the input of the tone map after the upscale
 #define HDR_VOLUMETRIC_COVER 0x00001000 //!< with HDR_VOLUMETRIC: tex6 the scene before the blended draws by the camera (d3d12_VolumetricLightCover); the light scattered times what they left of it
+#define HDR_DISPLAY_GAMMA   0x00002000  //!< the frame tex0 through the menu's Gamma, Brightness and Contrast (DisplayGamma.h) for an SDR swap chain; with HDR_OUTPUT before its light
 #define HDR_COLOR_LUT_SIZE  32          //!< the colour grading's table (ColorGrading.cpp): points along each axis
 
 #define XR_SAMPLER_LINEAR_WRAP  0

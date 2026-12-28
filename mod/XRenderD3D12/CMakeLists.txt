@@ -112,6 +112,7 @@ set(XRENDERD3D12_SOURCES
     D3D12Barriers.h
     AmbientOcclusion.h
     ShadowTint.h
+    DisplayGamma.h
     BloomLevels.h
     AmbientOcclusion.cpp
     AOXeGtao.cpp

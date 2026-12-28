@@ -8,6 +8,7 @@ to make a seventh one, where Ambient Occlusion was: the first and the last stay.
 VideoAdv.lua as 03-video-ambient-occlusion.patch leaves it (Patch Scripts.cmd applies the
 patches in the order of their numbers) and applied by Patch Scripts.cmd to FCData/Scripts.pak.
 
+diff --git a/Scripts/MenuScreens/Options/VideoAdv.lua b/Scripts/MenuScreens/Options/VideoAdv.lua
 --- a/Scripts/MenuScreens/Options/VideoAdv.lua
 +++ b/Scripts/MenuScreens/Options/VideoAdv.lua
 @@ -33,7 +33,7 @@
@@ -242,12 +243,10 @@ patches in the order of their numbers) and applied by Patch Scripts.cmd to FCDat
  		-- definition of "Lighting Quality" combo box
  	--	widget_HDR_Text =
  	--	{
-@@ -792,6 +819,47 @@
- 	if( UI.PageOptionsVideoAdv.user.setglobalTestOnly == 0 ) then
- 		widget.user.shownIndex = index;
+@@ -804,6 +831,47 @@
  	end
-+end
-+
+ end
+ 
 +-- Ray traced reflections (Far Cry RayMaster): d3d12_RTReflections, the water's reflection by rays
 +-- of XRenderD3D12, which shows what the screen does not (the far side of a pier, the palms behind
 +-- the camera): None, Rays (in place of the screen space reflection) or Hybrid (the screen space
@@ -261,7 +260,7 @@ patches in the order of their numbers) and applied by Patch Scripts.cmd to FCDat
 +	widget:AddItem( "Rays" );
 +	widget:AddItem( "Hybrid" );
 +
-+	local rays = tonumber( getglobal( "d3d12_RTReflections" ) );
++	local rays = tonumber( RMGetGlobal( "d3d12_RTReflections" ) );
 +	local index = 1;
 +	if( rays and rays >= 1 ) then
 +		index = min( rays, 2 ) + 1;
@@ -280,13 +279,15 @@ patches in the order of their numbers) and applied by Patch Scripts.cmd to FCDat
 +	local widget = UI.PageOptionsVideoAdv.GUI.widget_RMRT;
 +	local index = widget:GetSelectionIndex();
 +	-- unchanged: the console's setting stays as it is
-+	if( not getglobal( "d3d12_RTReflections" ) or index == widget.user.shownIndex ) then
++	if( not RMGetGlobal( "d3d12_RTReflections" ) or index == widget.user.shownIndex ) then
 +		return;
 +	end
 +	UI.PageOptionsVideoAdv.user:SetGlobal( "d3d12_RTReflections", index - 1 );
 +	if( UI.PageOptionsVideoAdv.user.setglobalTestOnly == 0 ) then
 +		widget.user.shownIndex = index;
 +	end
- end
- 
++end
++
  -- helper function for auto detect
+ function UI.PageOptionsVideoAdv.GUI:DumpMachineStats()
+ 	local cpuQuality = System:GetCPUQuality();
