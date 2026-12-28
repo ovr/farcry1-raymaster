@@ -66,6 +66,7 @@
 #include "D3D12Pipeline.h"
 #include "D3D12Compute.h"
 #include "Scene.h"
+#include "BloomLevels.h"
 
 namespace
 {
@@ -85,8 +86,6 @@ constexpr int METER_FACTOR = 8;
 constexpr int METER_TAPS = (METER_FACTOR + 1) / 2;
 static_assert(METER_TAPS == 4, "Shaders/Meter.hlsl's TAPS");
 constexpr int METER_REDUCE = 4;
-//! The bloom's levels below the scene: half its size, then each half the one before.
-constexpr int BLOOM_LEVELS = 6;
 //! The soft knee under the bloom's threshold, a part of the threshold.
 constexpr float BLOOM_KNEE = 0.5f;
 //! A table of a kernel: its SRVs and UAVs (D3D12Compute.h).
@@ -366,6 +365,7 @@ CD3D12Texture *CD3D12Renderer::ResolveHdr(int nSceneSRV, ID3D12Resource *pScene,
   const uint32 nLinear = bLight ? HDR_LINEAR : 0;
 
   // The bloom: down from the scene, then up again, each level added to the one above.
+  const SBloomLevels Levels = SBloomLevels::Make(nHeight);
   if (fBloom > 0)
   {
     int nSrcSRV = nSceneSRV, nSrcWidth = nWidth, nSrcHeight = nHeight;
@@ -394,6 +394,7 @@ CD3D12Texture *CD3D12Renderer::ResolveHdr(int nSceneSRV, ID3D12Resource *pScene,
       dc.nFlags = HDR_BLOOM_UP;
       dc.nTex0 = (uint32)pSrc->m_nSRV;
       Set4(dc.vParams0, 1.0f / pDst->m_nWidth, 1.0f / pDst->m_nHeight, 1.0f / pSrc->m_nWidth, 1.0f / pSrc->m_nHeight);
+      dc.vParams1[0] = (int)i + 2 == Levels.nLevels ? Levels.fLast : 1.0f;
       DrawHdrPass(pDst, dc, GS_BLSRC_ONE | GS_BLDST_ONE);
     }
   }
@@ -407,9 +408,10 @@ CD3D12Texture *CD3D12Renderer::ResolveHdr(int nSceneSRV, ID3D12Resource *pScene,
   dc.nTex1 = fBloom > 0 ? (uint32)m_Hdr.Bloom[0]->m_nSRV : D3D12_SRV_WHITE;
   dc.nTex2 = (uint32)nExposureSRV;
   dc.nTex3 = nLutSRV >= 0 ? (uint32)nLutSRV : D3D12_SRV_WHITE;
-  // z: the ACES fit's soft toe (d3d12_ToneMapToe; HdrToneMap.hlsli's AcesToe), 0 the fit as it is.
-  Set4(dc.vParams0, 1.0f / nWidth, 1.0f / nHeight, ToneMapToe(), 0);
-  Set4(dc.vParams1, fComp, bAdapted ? 1.0f : 0.0f, fBloom / m_Hdr.Bloom.size(), (float)std::clamp(CV_d3d12_ToneMap, 0, 4));
+  // z: the ACES fit's soft toe (d3d12_ToneMapToe; HdrToneMap.hlsli's AcesToe), 0 the fit as it is. w: dithered; not for
+  // an upscaler, which would take the noise for detail.
+  Set4(dc.vParams0, 1.0f / nWidth, 1.0f / nHeight, ToneMapToe(), CV_d3d12_Dither && !bToTexture ? 1.0f : 0.0f);
+  Set4(dc.vParams1, fComp, bAdapted ? 1.0f : 0.0f, fBloom / Levels.fSum, (float)std::clamp(CV_d3d12_ToneMap, 0, 4));
   Set4(dc.vParams2, CV_d3d12_ToneMapKnee, bHeat ? 1.0f : 0.0f, (float)CV_d3d12_HDRDebug, nLutSRV >= 0 ? 1.0f : 0.0f);
   SetHighlightConstants(dc);
   dc.vParams3[2] = std::max(CV_d3d12_ToneMapDesaturation, 0.0f);
@@ -775,7 +777,7 @@ bool CD3D12Renderer::EnsureHdrTargets(int nWidth, int nHeight, bool bLdr)
     ReleaseHdrTargets();
     // The bloom's, while they are at least 2 texels high (the kernel writes them too).
     int w = nWidth, h = nHeight;
-    for (int i = 0; i < BLOOM_LEVELS && (h + 1) / 2 >= 2; i++)
+    for (int i = 0; i < SBloomLevels::Make(nHeight).nLevels && (h + 1) / 2 >= 2; i++)
     {
       w = std::max((w + 1) / 2, 1);
       h = (h + 1) / 2;

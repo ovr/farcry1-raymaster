@@ -2291,6 +2291,7 @@ public:
 
   // Console variables
   static inline int CV_r_vsync = 0;
+  static inline int CV_d3d12_LowLatency = 1;       //!< CD3D12Device::WaitFrameLatency
   static inline int CV_r_Quality_BumpMapping = 2;
   static inline int CV_r_WaterReflections = 1;
   static inline int CV_r_WaterRefractions = 0;
@@ -2506,6 +2507,7 @@ public:
   static inline float CV_d3d12_ExposureHighlights = 0.9f; //!< ... the sky's percentile (its brightest channel) kept at the tone map's knee; 0: none
   static inline float CV_d3d12_Bloom = 0.5f;              //!< the bloom's strength (0: none)
   static inline float CV_d3d12_BloomThreshold = 1;        //!< the light above which it blooms (exposed, linear)
+  static inline int CV_d3d12_Dither = 1;                  //!< the resolve's rounding to 8 bits dithered (Dither.hlsli)
   static inline int CV_d3d12_HDRDebug = 0;                //!< 1: the luminance in EV bands, 2: the bloom alone, 3: the sky mask
   static inline float CV_d3d12_HDRSun = 8;                //!< the light of the sun's flare in HDR, times the game's
   static inline float CV_d3d12_HDRSky = 2;                //!< the light of the sky towards the sun in HDR, times the game's

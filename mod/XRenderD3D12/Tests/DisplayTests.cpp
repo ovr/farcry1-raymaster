@@ -6,7 +6,8 @@
 //	Description: Unit tests of when the window's display is looked up
 //	again (DisplayPoll.h, CD3D12Device::GetDisplayInfo): a lookup is
 //	0.14-0.18 ms on the main thread, so in the foreground only on the events
-//	that change what it reads, in the background once a second.
+//	that change what it reads, in the background once a second. And of the
+//	HDR output that the swap chain refused (SRefused).
 //
 //////////////////////////////////////////////////////////////////////
 
@@ -78,4 +79,19 @@ XR_TEST(DisplayPoll_Background)
   // The focus back (OnActivateApp marks it stale): one lookup, then none for a minute.
   Last.bStale = true;
   CHECK(Run(Last, 15000, 10100, 4, true, 1, true) == 1);
+}
+
+// Why: a display in HDR mode whose colour space the swap chain does not take (a monitor on another adapter) was asked for
+// again every frame: a wait for the GPU, two ResizeBuffers and new frame targets each. Asked again only on another monitor.
+XR_TEST(DisplayPoll_Refused)
+{
+  DisplayPoll::SRefused Refused;
+  CHECK(!Refused.Is(1, 7));
+  Refused = { 1, 7 };
+  CHECK(Refused.Is(1, 7));
+  CHECK(!Refused.Is(2, 7));    // the other HDR output
+  CHECK(!Refused.Is(1, 8));    // another monitor
+  CHECK(!Refused.Is(0, 7));    // SDR never is
+  Refused = {};
+  CHECK(!Refused.Is(1, 7) && !Refused.Is(0, 0));
 }

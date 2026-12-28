@@ -148,6 +148,8 @@ void CD3D12Renderer::RegisterVariables()
   iConsole->Register("r_DetailDistance", &CV_r_DetailDistance, 4, VF_DUMPTODISK);
   iConsole->CreateVariable("r_DetailDefault", "Textures/Detail/rock", 0);
   iConsole->Register("r_VSync", &CV_r_vsync, 0, VF_DUMPTODISK);
+  iConsole->Register("d3d12_LowLatency", &CV_d3d12_LowLatency, 1, VF_DUMPTODISK,
+                     "With r_VSync 1, the game waits for the display before a frame instead of queuing finished ones: less input lag (0: not)");
   RegisterOtherVariables();
   TakeDisplayInfo();
   iConsole->Register("d3d12_Debug", &CV_d3d12_debug, 0, VF_DUMPTODISK, "Direct3D 12 debug layer (read at start-up): 1 with GPU based validation, 2 without it");
@@ -846,6 +848,8 @@ void CD3D12Renderer::RegisterVariables()
   iConsole->Register("d3d12_Bloom", &CV_d3d12_Bloom, 0.5f, VF_DUMPTODISK, "With r_HDRRendering, the strength of the bloom (0: none)");
   iConsole->Register("d3d12_BloomThreshold", &CV_d3d12_BloomThreshold, 1.0f, VF_DUMPTODISK,
                      "The light above which the bloom starts (exposed, linear: 1 is the display's white)");
+  iConsole->Register("d3d12_Dither", &CV_d3d12_Dither, 1, VF_DUMPTODISK,
+                     "With r_HDRRendering, the picture dithered where it is rounded to 8 bits, against bands in the sky and the fog (0: not)");
   iConsole->Register("d3d12_HDRDebug", &CV_d3d12_HDRDebug, 0, 0, "With r_HDRRendering: 1 the luminance in EV bands from middle grey (green), 2 the bloom alone, 3 the sky mask (white where nothing but the sky is drawn)");
   // Brighter than the game draws them in HDR (Hdr.cpp): factors of the light, 1 the game's.
   iConsole->Register("d3d12_HDRSun", &CV_d3d12_HDRSun, 8.0f, VF_DUMPTODISK, "With r_HDRRendering, the light of the sun's flare in its core times this (1: the game's)");
@@ -1578,6 +1582,7 @@ void CD3D12Renderer::Update (void)
     m_pDevice->DredTest(CV_d3d12_DredTest);
     CV_d3d12_DredTest = 0;
   }
+  m_pDevice->SetLowLatency(CV_d3d12_LowLatency != 0);
   m_pDevice->EndFrame(m_bSwapBuffers, m_bVSync || CV_r_vsync != 0);
   if (m_pDevice->IsRemoved())
     QuitWithoutDevice();

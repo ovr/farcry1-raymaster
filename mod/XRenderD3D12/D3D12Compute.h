@@ -43,6 +43,10 @@
 
 #include <wrl/client.h>
 
+#include <atomic>
+#include <thread>
+#include <vector>
+
 //! The kernels (Shaders/Shaders.cmake).
 enum ED3D12Kernel
 {
@@ -172,6 +176,9 @@ private:
   bool BindWide(ID3D12GraphicsCommandList *pList, ED3D12Kernel eKernel, int nTable);
   //! nullptr when the device refuses it (logged once).
   ID3D12PipelineState *GetPSO(ED3D12Kernel eKernel);
+  //! Each kernel's pipeline state made once, by whoever asks first: the threads of Init, which make all of them while
+  //! the game loads, or GetPSO.
+  void MakePSO(ED3D12Kernel eKernel);
 
   ID3D12Device *m_pDevice = nullptr;
   Microsoft::WRL::ComPtr<ID3D12RootSignature> m_pRootSignature;
@@ -179,5 +186,9 @@ private:
   Microsoft::WRL::ComPtr<ID3D12RootSignature> m_pWideRootSignature;
   Microsoft::WRL::ComPtr<ID3D12CommandSignature> m_pDispatchSignature;
   Microsoft::WRL::ComPtr<ID3D12PipelineState> m_pPSOs[eD3D12K_Num];
-  bool m_bFailed[eD3D12K_Num] = {};
+  enum EPSOState : int { ePSO_None, ePSO_Making, ePSO_Made };
+  std::atomic<int> m_nPSOState[eD3D12K_Num] = {};
+  HRESULT m_hrPSO[eD3D12K_Num] = {};        //!< MakePSO's error, logged by GetPSO (the game's log is the main thread's)
+  std::vector<std::thread> m_PSOThreads;
+  std::atomic<int> m_nNextPSO = 0;          //!< the next kernel for m_PSOThreads
 };

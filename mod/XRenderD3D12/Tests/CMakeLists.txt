@@ -36,7 +36,7 @@ foreach(k Oct GBufferNormal Hdr HdrStats ToneMap HdrOutput SkyGlow FrameAverage 
           LightmapLight RenderMode Fxaa ArrayCoords BlendPictures PictureNoise WaterGlint WaterCap WaterGlintSky WaterCrest Foam FoamMix FoamLight FoamContact FoamSurf FoamClumps FoamShade CausticsRay CausticsDepth CausticsFar
           VolumeAttenuation VolumeInscatter VolumeSegments VolumeRay WakeShape Grid GridDisc UnderPath UnderLine UnderPhase UnderSegments
           UnderInscatter UnderInscatterClosed UnderWindow UnderSurface UnderFog UnderClear CoverageAlpha FadeAlpha PbrSpecLobe PbrReflect PbrPrev PbrQuad PbrQuadShares PbrSpecOcclusion
-          SkinSpecular SkinParts RayFace PathFace BarrierStep VolSun VolFroxel SkyFogBand AcesToe GlowHue)
+          SkinSpecular SkinParts RayFace PathFace BarrierStep VolSun VolFroxel SkyFogBand AcesToe GlowHue Dither)
     xrender_d3d12_test_shader(${k} "${headers}" cs_6_0 CS${k})
 endforeach()
 # SMAA 1x (Smaa.hlsli with third_party/smaa's SMAA.hlsl, SmaaBlend.hlsli): its edges and its blending at the high
@@ -106,6 +106,7 @@ set(XRENDERD3D12_TESTS_SOURCES
     GBufferTests.cpp
     HdrStatsTests.cpp
     HdrToneMapTests.cpp
+    HdrResolveTests.cpp
     HdrExposureTests.cpp
     CacheTests.cpp
     PathTraceTests.cpp

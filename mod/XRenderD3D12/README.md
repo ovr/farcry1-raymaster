@@ -14,6 +14,9 @@ system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
   size), as the original's exclusive full screen switched the monitor; without such a mode the
   monitor keeps its own and the picture is stretched over it. Losing the focus (Alt+Tab)
   minimises the window and puts the desktop's mode back; leaving full screen and quitting do too.
+  With vertical sync (`r_VSync` 1) the game waits after a frame until fewer than two are queued for
+  the display (DXGI's frame latency waitable object, `WaitFrameLatency`), so that its next frame
+  takes the input as late as it can; `d3d12_LowLatency` 0 queues up to three, as before.
   Loaded directly (as `XRenderD3D9.dll`, `r_Driver = "Direct3D9"`), the renderer makes the
   process per monitor DPI aware itself, as XRenderD3D9Traced does.
 
@@ -289,8 +292,11 @@ system ones (better not to touch): [`CONFIGURATION.md`](../../CONFIGURATION.md).
     1 x 1), the adaptation of the exposure towards it (a 1 x 1
     R32 EV, twice as fast towards a brighter scene; it starts at the meter's after a frame
     without the main view), the bloom (a soft-threshold prefilter against single bright pixels,
-    6 levels from half the size down with 13 taps, back up with a 3 x 3 tent) and the resolve
-    (the exposed light plus the bloom, tone mapped, gamma encoded) into the back buffer. The
+    levels from half the size down with 13 taps, back up with a 3 x 3 tent: 6 at 2160 rows, one
+    less at half as many, the last one's weight in between, so that the halo is as wide on the
+    screen at every resolution, `BloomLevels.h`) and the resolve (the exposed light plus the bloom,
+    tone mapped, gamma encoded, dithered by half a step of the 8 bits, `d3d12_Dither`,
+    `Shaders/Dither.hlsli`: without it a smooth sky has bands) into the back buffer. The
     screen effects and the 2D stay LDR on the back buffer. In heat vision the scene is only
     clamped (its colours are a palette), and the exposure is held.
   - With an upscaler (since step 260, `d3d12_UpscaleHdr` 1, the default) the upscaler gets the

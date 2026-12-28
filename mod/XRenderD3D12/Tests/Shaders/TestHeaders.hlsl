@@ -5,7 +5,7 @@
 //	File: TestHeaders.hlsl
 //	Description: The unit tests' kernels over the renderer's shader
 //	headers that stand alone (Shader Model 6.0): PathGBuffer.hlsli,
-//	HdrLight.hlsli, HdrToneMap.hlsli, HdrExposure.hlsli, HdrFrameAverage.hlsli, PathCache.hlsli, LightmapLight.hlsli, RenderMode.hlsli, ArrayCoords.hlsli, WaterLight.hlsli, WaterFoam.hlsli, WaterCaustics.hlsli, WaterVolume.hlsli, Underwater.hlsli, AlphaCoverage.hlsli, PbrSpecular.hlsli, Skin.hlsli, RayFace.hlsli, Volumetric.hlsli and Fxaa.hlsli, included as the renderer's
+//	HdrLight.hlsli, HdrToneMap.hlsli, Dither.hlsli, HdrExposure.hlsli, HdrFrameAverage.hlsli, PathCache.hlsli, LightmapLight.hlsli, RenderMode.hlsli, ArrayCoords.hlsli, WaterLight.hlsli, WaterFoam.hlsli, WaterCaustics.hlsli, WaterVolume.hlsli, Underwater.hlsli, AlphaCoverage.hlsli, PbrSpecular.hlsli, Skin.hlsli, RayFace.hlsli, Volumetric.hlsli and Fxaa.hlsli, included as the renderer's
 //	programs include them. Each kernel runs the tested functions on the
 //	items of g_TestIn and writes what they give to g_TestOut; ShaderTests.cpp
 //	checks it. One compile per kernel (Tests/CMakeLists.txt).
@@ -18,6 +18,7 @@
 #include "HdrLight.hlsli"
 #include "HdrShared.hlsli"
 #include "HdrToneMap.hlsli"
+#include "Dither.hlsli"
 #include "HdrExposure.hlsli"
 #include "HdrFrameAverage.hlsli"
 #include "PathCache.hlsli"
@@ -278,6 +279,14 @@ void CSGlowHue(uint i : SV_DispatchThreadID)
   const float4 c = TestIn(i);
   const float k = GlowHueScale(c.rgb, c.a, g_Test.vTest.x, g_Test.vTest.y);
   TestOut(i, float4(c.rgb * k, k));
+}
+
+//! Dither8 at the pixel (i % 64, i / 64).
+[numthreads(64, 1, 1)]
+void CSDither(uint i : SV_DispatchThreadID)
+{
+  if (i < g_Test.nTest.x)
+    TestOut(i, float4(Dither8(float2(i % 64 + 0.5, i / 64 + 0.5)), 0, 0, 0));
 }
 
 //! The ACES fit's curve with its soft toe (AcesCurve, d3d12_ToneMapToe) of g_TestIn[i].rgb (each channel in the RRT's

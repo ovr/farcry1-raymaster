@@ -232,15 +232,42 @@ bool CD3D12Compute::Init(ID3D12Device *pDevice)
     return false;
   // Without it only its kernels are missing (HasKernel).
   CreateWideRootSignature();
+  // Not waited for: a kernel that is not made yet when it is needed is made (or waited for) there.
+  // The kernels with rays only on a device that has them (the others' are never asked for).
+  D3D12_FEATURE_DATA_D3D12_OPTIONS5 Options5 = {};
+  D3D12_FEATURE_DATA_SHADER_MODEL Model = { D3D_SHADER_MODEL_6_5 };
+  const bool bRays = SUCCEEDED(pDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &Options5, sizeof(Options5))) &&
+                     Options5.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1 &&
+                     SUCCEEDED(pDevice->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &Model, sizeof(Model))) &&
+                     Model.HighestShaderModel >= D3D_SHADER_MODEL_6_5;
+  const int nThreads = (int)std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u);
+  m_nNextPSO = 0;
+  for (int i = 0; i < nThreads; i++)
+  {
+    m_PSOThreads.emplace_back([this, bRays]
+    {
+      for (int n; (n = m_nNextPSO.fetch_add(1)) < eD3D12K_Num;)
+      {
+        if (bRays || !s_Kernels[n].bRays)
+          MakePSO((ED3D12Kernel)n);
+      }
+    });
+  }
   return true;
 }
 
 void CD3D12Compute::Shutdown()
 {
+  m_nNextPSO = eD3D12K_Num;
+  for (std::thread &Thread : m_PSOThreads)
+    Thread.join();
+  m_PSOThreads.clear();
   for (auto &p : m_pPSOs)
     p.Reset();
-  for (bool &b : m_bFailed)
-    b = false;
+  for (auto &n : m_nPSOState)
+    n = ePSO_None;
+  for (HRESULT &hr : m_hrPSO)
+    hr = S_OK;
   m_pRootSignature.Reset();
   m_pRayRootSignature.Reset();
   m_pWideRootSignature.Reset();
@@ -428,26 +455,39 @@ bool CD3D12Compute::CreateWideRootSignature()
 
 ID3D12PipelineState *CD3D12Compute::GetPSO(ED3D12Kernel eKernel)
 {
-  if (eKernel < 0 || eKernel >= eD3D12K_Num || m_bFailed[eKernel] || !s_Kernels[eKernel].pCS)
+  if (eKernel < 0 || eKernel >= eD3D12K_Num)
     return nullptr;
-  ID3D12RootSignature *pRootSignature = s_Kernels[eKernel].bRays ? m_pRayRootSignature.Get()
-                                        : s_Kernels[eKernel].bWide ? m_pWideRootSignature.Get() : m_pRootSignature.Get();
-  if (!pRootSignature)
-    return nullptr;
-  if (!m_pPSOs[eKernel])
+  if (m_nPSOState[eKernel] != ePSO_Made)
+    MakePSO(eKernel);
+  if (FAILED(m_hrPSO[eKernel]))
+  {
+    iLog->LogError("XRenderD3D12: CreateComputePipelineState (%s) failed (0x%08X)", s_Kernels[eKernel].szName, (unsigned)m_hrPSO[eKernel]);
+    m_hrPSO[eKernel] = S_OK;      // logged once
+  }
+  return m_pPSOs[eKernel].Get();
+}
+
+void CD3D12Compute::MakePSO(ED3D12Kernel eKernel)
+{
+  std::atomic<int> &State = m_nPSOState[eKernel];
+  int nState = ePSO_None;
+  if (!State.compare_exchange_strong(nState, ePSO_Making))
+  {
+    if (nState == ePSO_Making)
+      State.wait(ePSO_Making);
+    return;
+  }
+  const SKernel &Kernel = s_Kernels[eKernel];
+  ID3D12RootSignature *pRootSignature = Kernel.bRays ? m_pRayRootSignature.Get() : Kernel.bWide ? m_pWideRootSignature.Get() : m_pRootSignature.Get();
+  if (Kernel.pCS && pRootSignature)
   {
     D3D12_COMPUTE_PIPELINE_STATE_DESC Desc = {};
     Desc.pRootSignature = pRootSignature;
-    Desc.CS = { s_Kernels[eKernel].pCS, s_Kernels[eKernel].nCS };
-    const HRESULT hr = m_pDevice->CreateComputePipelineState(&Desc, IID_PPV_ARGS(&m_pPSOs[eKernel]));
-    if (FAILED(hr))
-    {
-      iLog->LogError("XRenderD3D12: CreateComputePipelineState (%s) failed (0x%08X)", s_Kernels[eKernel].szName, (unsigned)hr);
-      m_bFailed[eKernel] = true;
-      return nullptr;
-    }
+    Desc.CS = { Kernel.pCS, Kernel.nCS };
+    m_hrPSO[eKernel] = m_pDevice->CreateComputePipelineState(&Desc, IID_PPV_ARGS(&m_pPSOs[eKernel]));
   }
-  return m_pPSOs[eKernel].Get();
+  State = ePSO_Made;
+  State.notify_all();
 }
 
 void CD3D12Compute::Dispatch(ID3D12GraphicsCommandList *pList, ED3D12Kernel eKernel, D3D12_GPU_VIRTUAL_ADDRESS CB, int nSRVs, int nUAVs,
