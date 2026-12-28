@@ -8,6 +8,16 @@ renderer named by `XRENDERTRACED_DLL` (the game's `XRenderD3D9.dll` by default, 
 game with it, the basic variables and the rules of where it may run: `AGENTS.md`. This is the
 reference of the rest.
 
+## The log and how to turn it off
+
+- `xrt_Trace` (console variable; 2): 0 writes nothing, 1 the calls, 2 the calls and the structures
+  they pass. `xrt_TraceCalls` (30) is how many calls of each method are written, the rest only
+  counted; `xrt_TraceFrames` (3) how many frames from the first on get their call statistics, then
+  every 500th.
+- `XRENDERTRACED_NO_VCALL_HOOKS=1` leaves the original renderer's vtables alone (`VCallHooks.h`),
+  `XRENDERTRACED_NO_LB_HOOKS=1` the leaf buffers' functions (`LeafBufferHooks.h`): both are set
+  before the game starts, and their calls are then missing in the log.
+
 ## Console commands
 
 - The x64 build also hooks the vtables of the shaders, textures and render elements of the

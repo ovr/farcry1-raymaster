@@ -159,8 +159,9 @@ XrTest::CGpu::CGpu()
       break;
     }
   }
-  if (GpuOptions().bDebug)
-    m_pDevice.As(&m_pInfoQueue);
+  // Without the layer (Windows' Graphics Tools) no barrier would be checked, and the run would pass.
+  if (GpuOptions().bDebug && FAILED(m_pDevice.As(&m_pInfoQueue)))
+    throw std::runtime_error("--debug: no Direct3D 12 debug layer (Windows' optional feature Graphics Tools)");
   // Scenes for rays: raytracing tier 1.1 (inline RayQuery).
   D3D12_FEATURE_DATA_D3D12_OPTIONS5 Options5 = {};
   if (SUCCEEDED(m_pDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &Options5, sizeof(Options5))) &&

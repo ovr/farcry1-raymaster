@@ -103,14 +103,6 @@ bool CAOCacao::Dispatch(const SAOFrame &Frame)
   Settings.fadeOutFrom = Frame.fFadeStart;
   Settings.fadeOutTo = Frame.fFadeEnd;
   Settings.generateNormals = FFX_CACAO_TRUE;
-  // While an upscaler gathers the frames: its kernel turned and scaled in a cycle of three, as AMD
-  // suggests for temporal anti-aliasing.
-  if (Frame.nNoiseIndex)
-  {
-    const int n = Frame.nNoiseIndex % 3;
-    Settings.temporalSupersamplingAngleOffset = n / 3.0f * 3.14159265f;
-    Settings.temporalSupersamplingRadiusOffset = 1.0f + (n - 1) / 3.0f * 0.1f;
-  }
   FFX_CACAO_D3D12UpdateSettings(Context(), &Settings);
 
   // Row major as Matrix44, which CACAO reads (MATRIX_ROW_MAJOR_ORDER); the normals it makes are in

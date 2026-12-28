@@ -23,11 +23,12 @@ EXTERN g_pVCallFastTrace:QWORD
 PUBLIC VCall_ThunkReturn
 
 ; rsp is 8 off a multiple of 16 on entry, so FRAME_SIZE aligns it for the calls.
-FRAME_SIZE  EQU 108h
-; Home space of the calls, then the stack arguments passed on to the original function.
-STACK_ARGS  EQU 10
+FRAME_SIZE  EQU 138h
+; Home space of the calls, then the stack arguments passed on to the original function: more than any hooked call has
+; (15: the log line of a pipeline state that could not be made), without reading past a thread's first frame.
+STACK_ARGS  EQU 16
 ; The SVCallFrame (see VCallHooks.cpp); the caller's return address follows it, at FRAME_SIZE.
-F           EQU 70h
+F           EQU 0A0h
 ; SVSlot (see VCallHooks.cpp).
 S_ORIG      EQU 00h
 S_RETURN    EQU 08h

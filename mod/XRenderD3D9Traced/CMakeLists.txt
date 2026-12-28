@@ -17,8 +17,8 @@
 # Far Cry 1.4 ships no XRenderD3D8.dll, so the proxy is built under that name by default and is
 # selected with r_Driver = "Direct3D8", without touching any of the retail files.
 #
-# The x86 build is ABI compatible with the retail 32-bit engine (STLport 4.6). The x64 build uses
-# the MSVC STL and compiles, but there is no 64-bit engine in the SDK to test it against.
+# The x64 build (MSVC STL) runs in the game's 64-bit engine, Bin64: the one in use. The x86 build is
+# ABI compatible with the retail 32-bit engine (STLport 4.6) and no longer worked on.
 
 set(XRENDERD3D9TRACED_DLL_NAME "XRenderD3D8" CACHE STRING
     "File name (without .dll) of the tracing renderer. CrySystem only loads XRenderD3D8, XRenderD3D9, XRenderOGL and XRenderNULL.")

@@ -1894,7 +1894,11 @@ void CRendererProxy::DrawObjSprites(list2<CStatObjInst *> *pList, float fMaxView
           Dump_HexLine("grpmem", pGroups + g * 0x48, 0x48);
       }
     }
-    for (int i = 0; pList && i < pList->Count(); i++)
+    // Every instance (up to 2000 lines, each flushed to the disk) only of the first lists and where it was asked for.
+    static int s_nWhole = 0;
+    static const bool s_bListed = Trace_IsListed("XRENDERTRACED_TRACE_METHODS", "DrawObjSprites");
+    const int nLines = s_nWhole++ < 2 || s_bListed || Trace_IsCapturing() ? INT_MAX : 2;
+    for (int i = 0; pList && i < pList->Count() && i < nLines; i++)
     {
       if (i < 2)
         Dump_Unknown("CStatObjInst", (*pList)[i], 0x90);

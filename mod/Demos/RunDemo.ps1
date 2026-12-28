@@ -14,12 +14,13 @@ XRENDERTRACED_* variables of the caller are passed on), waits until the demo end
 prints the demo's log. -Demo takes several demos, or all for every Demo*.dll in Bin64; they run
 one after the other. The exit code is the game's (see DemoHost.h), the highest one of several: 0
 when every frame to save was saved; 4 when the game did not end within -Timeout seconds and was
-killed. -Resolution sets the size of the frames (XRENDERTRACED_RESOLUTION: the renderer starts with
+killed; 5 when it crashed. -Resolution sets the size of the frames (XRENDERTRACED_RESOLUTION: the renderer starts with
 it, also when it is larger than the screen). -Quality writes the game's quality settings into
 system.cfg before each run: by default the most the Advanced Video Options offer (the very high
 preset and anisotropic filtering level 8), so every demo runs at the maximum quality; the values of
 the presets are read from DemoQuality.cpp. system.cfg and the player profiles (Profiles\player) are
-put back as they were after each run (a game closed by hand, with --hold, writes them). -GameArgs
+put back as they were after each run (a game closed by hand, with --hold, writes them), also when
+the script is stopped with Ctrl+C: the game is ended then. -GameArgs
 passes arguments to FarCry.exe, e.g. -DEVMODE, the game's dev mode, in which its own recorder
 plays its time demos (DemoReplay).
 
@@ -176,26 +177,41 @@ function Invoke-Demo([string] $Name) {
         [System.IO.File]::WriteAllBytes($SystemCfg, [System.Text.Encoding]::ASCII.GetBytes($Text))
     }
     $Ramp = [DemoGammaRamp]::Save()
-    $Process = [System.Diagnostics.Process]::Start($Info)
-    $null = $Process.StandardOutput.ReadToEndAsync()
-    $null = $Process.StandardError.ReadToEndAsync()
-    if ($Process.WaitForExit($Timeout * 1000)) {
-        $ExitCode = $Process.ExitCode
-    } else {
-        Write-Warning "the game did not end within $Timeout s: killed"
-        & taskkill.exe /PID $Process.Id /T /F | Out-Null
-        $Process.WaitForExit()
-        $ExitCode = 4
-    }
-    if ($Ramp -and -not [DemoGammaRamp]::Restore($Ramp)) {
-        Write-Warning "the display's gamma ramp could not be put back"
-    }
-    [System.IO.File]::WriteAllBytes($SystemCfg, $Config)
-    foreach ($File in $Profiles.Keys) {
-        [System.IO.File]::WriteAllBytes($File, $Profiles[$File])
+    $Process = $null
+    try {
+        $Process = [System.Diagnostics.Process]::Start($Info)
+        $null = $Process.StandardOutput.ReadToEndAsync()
+        $null = $Process.StandardError.ReadToEndAsync()
+        # In short waits: Ctrl+C is taken between them.
+        $Deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
+        while (-not $Process.WaitForExit(200) -and [DateTime]::UtcNow -lt $Deadline) { }
+        if ($Process.HasExited) {
+            $ExitCode = $Process.ExitCode
+        } else {
+            Write-Warning "the game did not end within $Timeout s: killed"
+            $ExitCode = 4
+        }
+    } finally {
+        # Also after Ctrl+C or a failed start: the game must not run on with the files put back, it writes them.
+        if ($Process -and -not $Process.HasExited) {
+            & taskkill.exe /PID $Process.Id /T /F | Out-Null
+            $Process.WaitForExit()
+        }
+        if ($Ramp -and -not [DemoGammaRamp]::Restore($Ramp)) {
+            Write-Warning "the display's gamma ramp could not be put back"
+        }
+        [System.IO.File]::WriteAllBytes($SystemCfg, $Config)
+        foreach ($File in $Profiles.Keys) {
+            [System.IO.File]::WriteAllBytes($File, $Profiles[$File])
+        }
     }
     if (Test-Path $HostLog) {
         Get-Content $HostLog | Write-Host
+    }
+    if ($ExitCode -lt 0) {
+        # A crash: the exit code is the exception's (0xC0000005 is negative here), below every other one.
+        Write-Warning ('the game crashed (0x{0:X8})' -f $ExitCode)
+        $ExitCode = 5
     }
     Write-Host "exit code $ExitCode"
     return $ExitCode

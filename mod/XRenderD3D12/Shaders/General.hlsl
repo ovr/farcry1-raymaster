@@ -397,15 +397,6 @@ float LightVisible(float3 vPos, float3 vToLight, float fDistance, float fMinGap,
 }
 #endif
 
-//! The light of the sun, the ambient colour and the draw's lights at world position vPos with the
-//! normalised normal vN, which multiplies the colour (DF_LIGHTING): s * (saturate(ambient / s +
-//! sun N.L + light 0) + the sum of saturate(light) of the other lights), light = colour * N.L *
-//! attenuation, s = vAmbient.w (2: a texture modulated by 2, 1: modulated), with the sun;
-//! vNoSunLight the same without it. Per vertex a point light attenuates by 1 / (a0 + a1 d) up to
-//! its range; per pixel (bPerPixel, DF_BUMP) by saturate(1 - d / radius), and each light's colour
-//! is clamped to 1; per pixel with DF2_VERTEX_LIGHTS as per vertex, with DF2_SMOOTH_FALLOFF by
-//! 2 (1 - smoothstep(0, 0.9, d / radius)), the falloff the per vertex attenuation of a static
-//! object is fitted to.
 //! r_PbrRoughness (nPbr.x): the highlights' lobe by the RayMaster roughness, x its power of saturate(R.V), y its height
 //! (PbrSpecular.hlsli's PbrSpecLobe); x 0: the templates' lobe.
 static float2 s_vSpecLobe = 0;
@@ -440,7 +431,16 @@ template<bool SKIN> float LightSpecular(float3 vN, float3 vToLight, float3 vToEy
   return SKIN ? SkinSpecular(vN, vToLight, vToEye, s_fSkinAlpha2) : Specular(vN, vToLight, vToEye);
 }
 
-//! DrawLighting; SKIN (r_Skin per pixel, ShadePixel): N.L of the sun and the lights SkinWrap's (vSkin.w the scatter),
+//! The light of the sun, the ambient colour and the draw's lights at world position vPos with the
+//! normalised normal vN, which multiplies the colour (DF_LIGHTING): s * (saturate(ambient / s +
+//! sun N.L + light 0) + the sum of saturate(light) of the other lights), light = colour * N.L *
+//! attenuation, s = vAmbient.w (2: a texture modulated by 2, 1: modulated), with the sun;
+//! vNoSunLight the same without it. Per vertex a point light attenuates by 1 / (a0 + a1 d) up to
+//! its range; per pixel (bPerPixel, DF_BUMP) by saturate(1 - d / radius), and each light's colour
+//! is clamped to 1; per pixel with DF2_VERTEX_LIGHTS as per vertex, with DF2_SMOOTH_FALLOFF by
+//! 2 (1 - smoothstep(0, 0.9, d / radius)), the falloff the per vertex attenuation of a static
+//! object is fitted to.
+//! SKIN (r_Skin per pixel, ShadePixel): N.L of the sun and the lights SkinWrap's (vSkin.w the scatter),
 //! the highlights SkinSpecular's. A template: without SKIN it compiles as it did before skin.
 template<bool SKIN>
 float3 DrawLightingT(float3 vPos, float3 vN, bool bPerPixel, out float3 vNoSunLight, out float3 vSunSpec, out float3 vOtherSpec)
@@ -1041,12 +1041,6 @@ float2 RaySunMask(float4 vPos, out float fWeight)
 #endif
 
 #ifdef XR_RAY_REFL
-//! What a ray from the surface point P (fDistance from the camera; vFace the face's normal) in
-//! direction R sees, over vCube, the cube's colour that way: where it hits the scene for rays, that
-//! shaded and fogged by the path from the camera, fading back to vCube over the last quarter of the
-//! rays' length; vCube where it hits nothing or the ocean first. The cone: fPixelAngle wide at the
-//! camera (the ray's origin that much off the face), spreading by fSpread from the surface on (the
-//! detail of what it finds: a rough surface's lobe).
 //! d3d12_RTPbrScreen: the last frame's picture at the world point H (nPrevScene's copy, before the exposure; its fog by
 //! that frame's view), w its share (PbrSpecular.hlsli's PbrPrevShare: 1 where that frame saw H, the depth there as far
 //! as H give or take its tolerance and fWidth; less over the picture's sides; 0 off it, hidden there or without a copy).
@@ -1065,6 +1059,12 @@ float4 PrevFrameAt(float3 H, float fWidth)
   return float4(g_Textures[g_Frame.nPrevScene.x].SampleLevel(g_SamplerLinearClamp, p.xy, 0).rgb, fShare);
 }
 
+//! What a ray from the surface point P (fDistance from the camera; vFace the face's normal) in
+//! direction R sees, over vCube, the cube's colour that way: where it hits the scene for rays, that
+//! shaded and fogged by the path from the camera, fading back to vCube over the last quarter of the
+//! rays' length; vCube where it hits nothing or the ocean first. The cone: fPixelAngle wide at the
+//! camera (the ray's origin that much off the face), spreading by fSpread from the surface on (the
+//! detail of what it finds: a rough surface's lobe).
 float3 SurfaceRayCone(float3 vCube, float3 P, float3 vFace, float3 R, float fDistance, float fPixelAngle, float fSpread, bool bPrev = false)
 {
   const float fWidth = fDistance * fPixelAngle;

@@ -348,10 +348,10 @@ Details: [Path tracing](mod/XRenderD3D12/README.md#path-tracing).
 | `d3d12_PTCache` | `1` | yes | The radiance cache of the paths' last bounce; 0 none |
 | `d3d12_PTEmission` | `1` | yes | The light of what glows |
 | `d3d12_PTFaceNormal` | `1` |  | The side of a triangle the camera sees (a trunk's normal) from 1 / w's plane, not the world positions' differences |
-| `d3d12_PTShadeFloor` | `1` |  | Where the sun is hidden (all of a frame without the sun) no darker than the raster's shade: the terrain's baked light (times the tint in a live caster's shadow), a light map's light and the ambient |
+| `d3d12_PTShadeFloor` | `1` | yes | Where the sun is hidden (all of a frame without the sun) no darker than the raster's shade: the terrain's baked light (times the tint in a live caster's shadow), a light map's light and the ambient |
 | `d3d12_PTLampSize` | `0.05` | yes | A lamp's radius as a share of its light's (at most 0.5): its shadow's rays go to points of a disc of that size, soft edges; 0 a point, hard shadows |
 | `d3d12_PTDecalLight` | `1` | yes | A draw lit by its light map after the paths (a decal blended over the hull it lies on: Carrier's ship's name) takes the paths' light of the surface under it in the raster's ratio of their lights, not the raster's light alone (dark letters over a hull the paths lit brighter); 0 the raster's light |
-| `d3d12_PTLeafLight` | `1` |  | The leaves no darker than the raster lights them (its bake: twice the ambient, the sun times \|N.L\|), not near black under a crown |
+| `d3d12_PTLeafLight` | `1` | yes | The leaves no darker than the raster lights them (its bake: twice the ambient, the sun times \|N.L\|), not near black under a crown |
 | `d3d12_PTFadeBlend` | `1` |  | The objects that fade with the distance (Carrier's deck crates) blended by their alpha after the trace, as without the paths, not whole from the start of their fade |
 | `d3d12_PTFillLights` | `0` | yes | The characters' fill lights: 0 in their ambient light, 1 lamps with a ray |
 | `d3d12_PTLamps` | `1` | yes | The lamps' light |
@@ -383,7 +383,7 @@ Details: [HDR](mod/XRenderD3D12/README.md#hdr).
 | `d3d12_ExposureSpeed` | `1.5` | yes | The automatic exposure's rate per second |
 | `d3d12_HDRGlow` | `3` | yes | The light of what glows (fire, flashes, coronas) times this |
 | `d3d12_HDRGlowHue` | `1` | yes | A lamp's glow map and the lights' coronas brighter only as a whole colour: their brightest channel's light after the exposure at most this (times the peak over paper white with the HDR output), the hue kept through the tone map (a cyan tube not a white disc); 0 each channel boosted alone |
-| `d3d12_HDRHighlights` | `2` | yes | With the HDR output, the light from which the scene goes on to the peak |
+| `d3d12_HDRHighlights` | `2` | yes | `d3d12_ToneMap 4` with the HDR output: the light from which the scene goes on to the peak; the other tone maps go on from `d3d12_ToneMapKnee`, 0 from white |
 | `d3d12_HDRSky` | `2` | yes | The sky's light towards the sun times up to this |
 | `d3d12_HDRSkyAngle` | `4` | yes | The angle from the sun of the sky's glow at half way (degrees) |
 | `d3d12_HDRSkyPieces` | `1` |  | A piece of the sky with a glow map (the opening of Training's cave's shaft, the bunker's windows) at most the game's white, not a lamp: no blue halo of the bloom round it |
@@ -459,10 +459,14 @@ Details: [Parallax and generated normals (RayMaster)](mod/XRenderD3D12/README.md
 
 ### The original renderer's
 
-The renderer registers the original renderer's other variables too, so that the game's modules find them (`mod/XRenderD3D12/ConsoleVariables.cpp`); of those it reads only the ones in these tables.
+The renderer registers the original renderer's other variables too, so that the game's modules find them (`mod/XRenderD3D12/ConsoleVariables.cpp`); of those it reads only the ones in these tables. In the game's Advanced Video Options, Texture Filter Quality, Anisotropic Filtering and the Ultra High of Water Quality are the original renderer's: this one always filters at its best (`assets/scripts/10-video-no-effect.patch` greys them out or leaves them out).
 
 | Variable | Default | Saved | What it does |
 |---|---|---|---|
+| `r_checkSunVis` | `1` | yes | The sun's flare: 1 hidden when its centre is, 2 by how much of the sky around it is seen |
+| `r_CoronaFade` | `0.125` | yes | A flare is tested against what may hide it every eighth of this (seconds) |
+| `r_Coronas` | `1` | yes | 0 no flares round the lamps and the sun |
+| `r_CoronaSizeScale` | `1` | yes | Their size |
 | `r_DetailDefault` | `Textures/Detail/rock` |  | Registered for the game, not read |
 | `r_DetailDistance` | `4` | yes | Where the terrain's detail textures fade out (m) |
 | `r_DetailScale` | `8` |  | Metres per repeat of the detail texture |
@@ -476,7 +480,9 @@ The renderer registers the original renderer's other variables too, so that the 
 | `r_NoDrawNear` | `0` |  | 1 the first person weapon not drawn |
 | `r_NoHWGamma` | `0` |  | 1 `r_Gamma`, `r_Brightness` and `r_Contrast` have no effect |
 | `r_ResetScreenFx` | `0` |  | Registered for the game, not read |
+| `r_ScopeLens_fx` | `1` | yes | 0 no glass in the weapons' scopes |
 | `r_TexSkyResolution` | `0` | yes | Registered for the game, not read |
+| `r_VolumetricFog` | `2` | yes | 0 no fog volumes (over ponds, in valleys and rooms) |
 | `r_WaterRefractions` | `0` | yes | Registered for the game, not read |
 | `r_WaterUpdateDeltaAngle` | `5` |  | The water's reflection redrawn when the camera turns this much (degrees) |
 | `r_WaterUpdateDistance` | `2` |  | The same when it moves this far (m) |

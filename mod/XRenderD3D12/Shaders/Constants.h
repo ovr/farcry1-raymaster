@@ -290,7 +290,7 @@ struct SDrawExt
                                   //!< colour after the fog (Underwater.hlsli's UnderFog): x the level, y how far over it the surface may be, z the
                                   //!< sun's share of the light the water scatters; w 0 none, 1 the colour attenuated and that light added (a blend
                                   //!< by the source's alpha or none), 2 attenuated alone (an added light); plus 10, 20, 30 for d3d12_WaterDebug
-                                  //!< 31-33: the view's term (the light, the sun's share 0.5, T)
+                                  //!< 31-33: the view's term (the light, the sun's share 0.5, T); plus 100 with d3d12_WaterUnderClear
   XR_UINT4(nParallax);            //!< r_Parallax (General.hlsl's ParallaxFetch, Parallax.hlsli): x the RayMaster material map's texture table index
                                   //!< (its alpha the height; 0 none), y its sampler (XR_SAMPLER_*, the texture's), z the most steps of the march,
                                   //!< w the march's height over this many texels at least and its step (r_ParallaxFilter, ParallaxMarchGrad; 0 none)
