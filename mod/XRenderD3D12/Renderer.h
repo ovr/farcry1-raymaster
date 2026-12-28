@@ -873,6 +873,7 @@ public:
 
   //! d3d12_RTSunShadows is on and can be: rays, the depth prepass and the cascades.
   bool WantsRaySun() const;
+  bool WantsRayLive() const;                //!< something traces rays towards the sun that only the live casters (XR_RAY_LIVE) stop
   //! In the main view's opaque list after the depth prepass (DrawItems): the mask of the sun's
   //! visibility at the surfaces of the depth buffer, which the list's receivers of the cascades take
   //! (SPipelineKey::bCascades 3) until EndRaySunMask.
@@ -978,6 +979,7 @@ public:
   void ReleasePathKernels();
   //! NRD's textures, CSPack's table and NRD's instance for w x h (with the kernels' textures); false, logged once, when
   //! NRD is not built in or not available.
+  bool CanTracePaths();
   bool UpdatePathNrd(int w, int h);
   void WritePathTraceUAV(int nSlot, ID3D12Resource *pResource, const D3D12_UNORDERED_ACCESS_VIEW_DESC &View);
   void ReleasePathNrd();
@@ -1028,6 +1030,8 @@ public:
     bool bCacheFailed = false;              //!< not to be had (logged)
     float PrevViewProj[16] = {};            //!< the view's world to clip of the last frame traced
     float PrevJitter[2] = {};               //!< and its jitter
+    int nFailedFrame = -1;                  //!< m_nFrames its kernels' targets were not to be had in (CanTracePaths), at this size
+    int nFailedWidth = 0, nFailedHeight = 0;
     int nHistoryFrame = -1;                 //!< m_nFrames of the last frame traced (-1: no history)
     int nLightFrame = -1;                   //!< m_nFrames pLight and pHighlights were made in
     float vCompositeSun[4] = {};            //!< the composite's sun's light (rgb) and its d3d12_PTShadeFloor (w: 1 a frame with the sun, 2 one without, 0 none)

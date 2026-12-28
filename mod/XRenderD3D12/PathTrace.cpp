@@ -102,6 +102,8 @@ constexpr DXGI_FORMAT PATH_FRAMES_FORMAT = DXGI_FORMAT_R16_UNORM;
 //! The frames the real time history holds at most; a sample's luminance at most (its light, linear) in real time.
 constexpr float PATH_HISTORY_FRAMES = 32;
 constexpr float PATH_SAMPLE_MAX = 16;
+//! The frames until its kernels' targets are asked for again after they were not to be had (CanTracePaths).
+constexpr int PATH_RETRY_FRAMES = 300;
 //! A bounce's alpha tests at most in real time (the reference: XR_RAY_MAX_ALPHA_TESTS).
 constexpr uint32 PATH_BOUNCE_TESTS = 4;
 //! The radiance cache (Shaders/PathCache.hlsli): its cells' size near the camera (m) and per metre of distance, the frames
@@ -422,9 +424,31 @@ void CD3D12Renderer::ReleasePathTargets()
   ReleasePathKernels();
 }
 
+bool CD3D12Renderer::CanTracePaths()
+{
+  // What DrawPathTrace needs: without it the opaque surfaces would stay black, so the raster lights them. The kernels'
+  // targets not to be had (no memory) are asked for again at another size or some seconds later.
+  SPathTraceState &s = m_PathTrace;
+  const int w = m_pDevice->GetMainWidth(), h = m_pDevice->GetMainHeight();
+  float sx = 1, sy = 1;
+  GetSceneScale(sx, sy);
+  if (!m_pCompute || !m_pRayScene || m_pRayScene->GetBuiltFrame() != m_nFrames || !m_pRayScene->GetTLAS() || !m_pDevice->GetMainDepth() ||
+      m_Viewport[0] != 0 || m_Viewport[1] != 0 || fabsf(m_Viewport[2] * sx - w) > 1 || fabsf(m_Viewport[3] * sy - h) > 1)
+    return false;
+  if (s.nFailedFrame >= 0 && s.nFailedWidth == w && s.nFailedHeight == h && m_nFrames - s.nFailedFrame < PATH_RETRY_FRAMES)
+    return false;
+  s.nFailedFrame = -1;
+  if (UpdatePathKernels(w, h))
+    return true;
+  s.nFailedFrame = m_nFrames;
+  s.nFailedWidth = w;
+  s.nFailedHeight = h;
+  return false;
+}
+
 void CD3D12Renderer::BeginPathTargets()
 {
-  if (m_PathTrace.bBound || !IsPathView() || !UpdatePathTargets())
+  if (m_PathTrace.bBound || !IsPathView() || !CanTracePaths() || !UpdatePathTargets())
     return;
   // Cleared to no surface (material 0) and no albedo: the sky and the far stay as the colour has them.
   // The transitions first, the clears after them: the queue is given once (d3d12_BarrierBatch), not before each clear.

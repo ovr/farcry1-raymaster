@@ -79,20 +79,14 @@ SPathCacheCell PathCacheCellOf(float3 vPos, float3 vN, float4 vCache, float3 vCa
   return Cell;
 }
 
-//! The entry of a cell, taken where it has none yet (false: none, the slots all taken by others).
-bool PathCacheInsert(SPathCacheCell Cell, out uint nEntry)
+//! The key of an entry freed (CSCacheResolve; a cell's key is odd) while the one after it is taken: a cell further along may
+//! have been put there past it, and a search stopping here lost its light. Free (0) once the one after it is.
+static const uint PATH_CACHE_FREED = 2;
+
+//! The key an entry freed is left with.
+uint PathCacheFreedKey(uint nEntry)
 {
-  [loop]
-  for (uint i = 0; i < PATH_CACHE_PROBES; i++)
-  {
-    nEntry = (Cell.nSlot + i) & (PATH_CACHE_ENTRIES - 1);
-    uint nWas;
-    g_PathCache.InterlockedCompareExchange(nEntry * 4, 0, Cell.nKey, nWas);
-    if (nWas == 0 || nWas == Cell.nKey)
-      return true;
-  }
-  nEntry = 0;
-  return false;
+  return g_PathCache.Load(((nEntry + 1) & (PATH_CACHE_ENTRIES - 1)) * 4) == 0 ? 0 : PATH_CACHE_FREED;
 }
 
 //! The entry of a cell (false: none).
@@ -107,6 +101,31 @@ bool PathCacheFind(SPathCacheCell Cell, out uint nEntry)
       return true;
     if (nKey == 0)
       break;
+  }
+  nEntry = 0;
+  return false;
+}
+
+//! The entry of a cell, taken where it has none yet (false: none, the slots all taken by others): the first one free. All
+//! the threads that insert a cell walk its slots in the same order, so they end at the same one.
+bool PathCacheInsert(SPathCacheCell Cell, out uint nEntry)
+{
+  if (PathCacheFind(Cell, nEntry))
+    return true;
+  [loop]
+  for (uint i = 0; i < PATH_CACHE_PROBES; i++)
+  {
+    nEntry = (Cell.nSlot + i) & (PATH_CACHE_ENTRIES - 1);
+    uint nWas;
+    g_PathCache.InterlockedCompareExchange(nEntry * 4, 0, Cell.nKey, nWas);
+    if (nWas == PATH_CACHE_FREED)
+    {
+      g_PathCache.InterlockedCompareExchange(nEntry * 4, PATH_CACHE_FREED, Cell.nKey, nWas);
+      if (nWas == PATH_CACHE_FREED)
+        return true;
+    }
+    if (nWas == 0 || nWas == Cell.nKey)
+      return true;
   }
   nEntry = 0;
   return false;

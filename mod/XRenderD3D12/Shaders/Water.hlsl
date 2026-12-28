@@ -852,7 +852,7 @@ float WaterSunShadow(float3 P, float fConeWidth)
 {
 #ifdef XR_RAYTRACE
   if (g_DrawExt.vSpecular.w == 2)
-    return TraceSun(P, float3(0, 0, 1), asuint(g_DrawExt.vTexGenV.z) & 0xff, fConeWidth);
+    return TraceSun(P, float3(0, 0, 1), asuint(g_DrawExt.vTexGenV.z) & 0xff, fConeWidth, RayPixelOffset(fConeWidth));
 #endif
   const uint n = min((uint)g_Frame.vCascadeParams.x, XR_MAX_CASCADES);
   if (n == 0 || ViewDepth(P) >= g_Frame.vCascadeEnd[n - 1])

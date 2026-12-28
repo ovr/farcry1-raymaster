@@ -24,6 +24,7 @@
 #include "Test_SurfaceNormal.h"
 #include "Test_LampLight.h"
 #include "Test_LampShadow.h"
+#include "Test_HitLamp.h"
 #include "Test_LightmapFill.h"
 #include "Test_ShadeFloor.h"
 #include "Test_LampTarget.h"
@@ -655,6 +656,78 @@ XR_TEST(PathTrace_ProjectorShadowGap)
                     What + ": hit at " + std::to_string(At(Out, i, 2)));
       }
   }
+}
+
+//! A lamp's light on a ray's hit (PathSampleLamp): the ray towards it begins close to the hit whatever the width of the
+//! ray's cone there (a quarter of the bounce's way: 5 m after 20), so a cover half a metre over the floor keeps the lamp's
+//! light out; where the face turns away from a lamp that the shaded normal turns to, the ray begins on the normal's side
+//! and the surface itself hides the lamp, but for a leaf, which the light goes through. Why: the rays began up to metres
+//! off, past what covers the point (light through roofs and under tables), and from a face's back past the face.
+XR_TEST(PathTrace_HitLampRays)
+{
+  NeedRaytracing();
+  SRayScene Scene;
+  auto Square = [&](SVec3 c, float s)
+  {
+    const SVec3 p[4] = { c + SVec3{ -s, -s, 0 }, c + SVec3{ s, -s, 0 }, c + SVec3{ s, s, 0 }, c + SVec3{ -s, s, 0 } };
+    const int Tri[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
+    for (const auto &t : Tri)
+      for (int k = 0; k < 3; k++)
+        Scene.Corners.insert(Scene.Corners.end(), { p[t[k]].x, p[t[k]].y, p[t[k]].z });
+  };
+  // The floor about 0 (its face up), the cover over (10, 0, 0).
+  Square({ 0, 0, 0 }, 3);
+  Square({ 10, 0, 0.5f }, 1);
+  Scene.nMask = XR_RAY_DYNAMIC;
+  SRayInstance &I = Scene.Instance;
+  I.nGeom[0] = 0;
+  I.nGeom[2] = XR_RAY_NONE;
+  I.nLayout[0] = 12;
+  I.nLayout[1] = 0xffffffffu;
+  I.nLayout[2] = XR_RAY_NONE;
+  auto Light = [&](SVec3 vLamp, const std::vector<std::array<float, 4>> &Points, SVec3 vN, bool bLeaf)
+  {
+    SPTLight L = {};
+    const float vPos[4] = { vLamp.x, vLamp.y, vLamp.z, 40 }, vColor[4] = { 0.5f, 0.5f, 0.5f, 0 };
+    std::copy(vPos, vPos + 4, L.vPos);
+    std::copy(vColor, vColor + 4, L.vColor);
+    L.nParams[0] = XR_PT_LIGHT_POINT;
+    L.nParams[2] = L.nParams[3] = XR_RAY_NONE;
+    SPathTraceConstants PT = {};
+    PT.vSun[3] = 1;
+    PT.vShade[0] = 1;
+    PT.vShade[1] = 0.1f;
+    PT.nFlags[3] = XR_RAY_STATIC | XR_RAY_DYNAMIC;
+    PT.nPath[0] = 1;
+    SDispatch d;
+    d.Shader = XR_BYTECODE(Test_HitLamp);
+    d.pPathTrace = &PT;
+    d.pScene = &Scene;
+    d.pLights = &L;
+    d.nLightBytes = sizeof(L);
+    for (const auto &p : Points)
+    {
+      Push(d.In, { p[0], p[1], p[2] }, p[3]);
+      Push(d.In, vN, 0);
+      d.In.back() = bLeaf;
+    }
+    d.Test.nTest[0] = (uint32)Points.size();
+    d.Test.vTest[2] = 1;
+    d.nOut = Points.size();
+    const std::vector<uint32> Out = Gpu().Run(d);
+    std::vector<float> r;
+    for (uint32 i = 0; i < Points.size(); i++)
+      r.push_back(At(Out, i, 0));
+    return r;
+  };
+  // Under the cover and off it, after a short way and a long one (the cone 0.05 and 5 m wide).
+  const auto Cover = Light({ 10, 0, 6 }, { { 10, 0, 0, 0.05f }, { 10, 0, 0, 5 }, { 13, 0, 0, 0.05f }, { 13, 0, 0, 5 } }, { 0, 0, 1 }, false);
+  CHECK(Cover[0] == 0 && Cover[1] == 0);
+  CHECK(Cover[2] > 0 && Cover[2] == Cover[3]);
+  // A lamp under the floor's plane that the normal leans to.
+  const SVec3 vLean = Normalize({ 0.6f, 0, 0.8f });
+  CHECK(Light({ 8, 0, -1 }, { { -1, 0, 0, 0.05f } }, vLean, false)[0] == 0);
+  CHECK(Light({ 8, 0, -1 }, { { -1, 0, 0, 0.05f } }, vLean, true)[0] > 0);
 }
 
 //! PathLightmapFill (d3d12_PTLightMaps): what a light map lights a point with beyond the path tracer's own light is the

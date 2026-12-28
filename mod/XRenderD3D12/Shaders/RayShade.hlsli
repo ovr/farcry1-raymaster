@@ -353,12 +353,22 @@ SRayHit TraceScene(RayDesc Ray, uint nMask, float fConeWidth, float fConeSpread,
   return Hit;
 }
 
+//! How far off its triangle (m) a ray leaves a ray's hit: the point is the triangle's own. (By the cone's width, a quarter
+//! of a bounce's way, the rays began past what stands close: a shed's roof, a table over the floor let the light through.)
+static const float RAY_HIT_OFFSET = 0.02;
+
+//! How far off a surface a ray leaves a point of the depth buffer: its error grows with the distance, as the pixel's width.
+float RayPixelOffset(float fConeWidth)
+{
+  return 0.02 + 0.5 * fConeWidth;
+}
+
 //! How much of the sun reaches vPos (0 or 1): a ray towards it among the instances of nMask, from
-//! a little off the surface along vNormal (the side the ray came from), alpha tested as TraceScene.
-float TraceSun(float3 vPos, float3 vNormal, uint nMask, float fConeWidth, uint nMaxTests = XR_RAY_MAX_ALPHA_TESTS)
+//! fOffset off the surface along vNormal (the side the ray came from), alpha tested as TraceScene.
+float TraceSun(float3 vPos, float3 vNormal, uint nMask, float fConeWidth, float fOffset, uint nMaxTests = XR_RAY_MAX_ALPHA_TESTS)
 {
   RayDesc Ray;
-  Ray.Origin = vPos + vNormal * (0.02 + 0.5 * fConeWidth);
+  Ray.Origin = vPos + vNormal * fOffset;
   Ray.Direction = g_Frame.vSunDir.xyz;
   Ray.TMin = 0.01;
   Ray.TMax = 2000;
@@ -412,15 +422,14 @@ float2 LampStratum(uint k, uint nRays, float2 n)
 }
 
 //! How much of a lamp fDistance away along vToLight (normalised) reaches vPos (0 or 1): a ray towards
-//! it among the instances of nMask from a little off the surface along vFace (the face's normal, the
+//! it among the instances of nMask from fOffset off the surface along vFace (the face's normal, the
 //! side the lamp is on), ending fGap short of the lamp (not its own bulb or fitting), alpha tested as
 //! TraceScene; fHit: where a hit is, of the way to the lamp (0 at vPos, 1 at the lamp).
-float TraceLight(float3 vPos, float3 vFace, float3 vToLight, float fDistance, float fGap, uint nMask, float fConeWidth, out float fHit,
+float TraceLight(float3 vPos, float3 vFace, float3 vToLight, float fDistance, float fGap, uint nMask, float fConeWidth, float fOffset, out float fHit,
                  uint nMaxTests = XR_RAY_MAX_ALPHA_TESTS)
 {
   fHit = 1;
   RayDesc Ray;
-  const float fOffset = 0.02 + 0.5 * fConeWidth;
   Ray.Origin = vPos + (dot(vToLight, vFace) >= 0 ? vFace : -vFace) * fOffset;
   Ray.Direction = vToLight;
   Ray.TMin = 0.01;
@@ -465,9 +474,9 @@ float4 RayShade(SRayHit Hit, float3 vRayDir, float fConeWidth, bool bShadows, ui
     return float4(0.5, 0.5, 0.5, 1);
 
   float fSun = 1;
-  const uint nCasters = (nFlags2 & DF2_CASCADES_LIVE) ? nMask & XR_RAY_DYNAMIC : nMask;
+  const uint nCasters = (nFlags2 & DF2_CASCADES_LIVE) ? nMask & (XR_RAY_DYNAMIC | XR_RAY_LIVE) : nMask;
   if (bShadows && ((nFlags & DF_SHADOWS) || (nFlags2 & DF2_SUN_CASCADES)) && nCasters && dot(S.vNormal, g_Frame.vSunDir.xyz) > 0)
-    fSun = TraceSun(S.vPos, S.vFaceNormal, nCasters, fConeWidth, nMaxTests);
+    fSun = TraceSun(S.vPos, S.vFaceNormal, nCasters, fConeWidth, RAY_HIT_OFFSET, nMaxTests);
 
   float4 vVertexColor = RayVertexColor(I, S);
   if (nFlags & DF_LIGHTING)

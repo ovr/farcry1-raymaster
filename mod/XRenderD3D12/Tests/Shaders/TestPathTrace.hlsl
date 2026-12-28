@@ -120,8 +120,21 @@ void CSLampShadow(uint i : SV_DispatchThreadID)
   vToLight /= fDistance;
   const float fGap = PathLampGap(L, P);
   float fHit;
-  const float fSeen = TraceLight(vPos, TestIn(2 * i + 1).xyz, vToLight, fDistance, fGap, P.nMask, 0, fHit, P.nMaxTests);
+  const float fSeen = TraceLight(vPos, TestIn(2 * i + 1).xyz, vToLight, fDistance, fGap, P.nMask, 0, RayPixelOffset(0), fHit, P.nMaxTests);
   TestOut(i, float4(fSeen, fGap, fHit, 0));
+}
+
+//! PathSampleLamp of the only lamp on a ray's hit g_TestIn[2i].xyz (w: the ray cone's width there, m) with the normal
+//! g_TestIn[2i + 1].xyz (w's bits: 1 a leaf) and the face g_Test.vTest.xyz, as a bounce's hit takes it: out[i].x its luminance.
+[numthreads(64, 1, 1)]
+void CSHitLamp(uint i : SV_DispatchThreadID)
+{
+  if (i >= g_Test.nTest.x)
+    return;
+  uint nSeed = i;
+  const float3 vLight = PathSampleLamp(TestIn(2 * i).xyz, TestIn(2 * i + 1).xyz, g_Test.vTest.xyz, PathShadeParams(4), nSeed, TestIn(2 * i).w,
+                                       RAY_HIT_OFFSET, g_TestIn[2 * i + 1].w != 0);
+  TestOut(i, float4(PathLuminance(vLight), 0, 0, 0));
 }
 
 //! PathLightmapFill of the light map's light / 4 g_TestIn[3i].rgb and the ambient light / 2 g_TestIn[3i + 1].rgb on the point
