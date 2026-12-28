@@ -128,6 +128,15 @@ float FoamValueNoise(float2 p)
   return lerp(lerp(FoamHash(q), FoamHash(q + int2(1, 0)), w.x), lerp(FoamHash(q + int2(0, 1)), FoamHash(q + int2(1, 1)), w.x), w.y);
 }
 
+//! The swell's phase at the world position P from the sea's fCycle (periods): along the shore its fronts come some at a time
+//! (noise 40 m across), and each is ragged over a metre or two and less. On a gentle bottom the depth's lines are the
+//! terrain's triangles, and the front along them was a smooth cut-out edge.
+float SurfCycle(float2 P, float fCycle)
+{
+  return fCycle + 0.6 * FoamValueNoise(P / 40) + 0.22 * FoamValueNoise(P / 2.3 + 5) + 0.14 * FoamValueNoise(P / 0.8 - 9) +
+         0.08 * FoamValueNoise(P / 0.3 + 21);
+}
+
 //! How far the surf's foam gathers in clumps, either way about its amount (SurfClumps), and their size (m).
 static const float FOAM_SURF_CLUMPS = 0.9;
 static const float FOAM_SURF_CLUMP = 2.2;
@@ -146,6 +155,21 @@ float SurfClumps(float2 P, float fDepth, float fBreak, float fCycle)
   const float2 Q = P / FOAM_SURF_CLUMP;
   const float v = 0.55 * FoamValueNoise(Q + o) + 0.3 * FoamValueNoise(3 * Q - o) + 0.15 * FoamValueNoise(7 * Q + o.yx);
   return 1 + FOAM_SURF_CLUMPS * clamp(3.2 * (v - 0.5), -1, 1);
+}
+
+//! The share of the surface a bore covers at most, and in the gaps between its lumps of foam (SurfAmount).
+static const float FOAM_SURF_MOST = 0.85;
+static const float FOAM_SURF_LEAST = 0.3;
+
+//! The surf's amount of foam at P: SurfFoam in clumps, broken into lumps a few decimetres across. The pattern is finer
+//! than the pixel a few metres off, and without them a roller on a gentle bottom was a patch of blank white.
+float SurfAmount(float2 P, float fDepth, float fBreak, float fCycle)
+{
+  const float fSurf = SurfFoam(fDepth, fBreak, fCycle);
+  if (fSurf <= 0)
+    return 0;
+  const float v = 0.5 * FoamValueNoise(P / 0.6 + 31) + 0.3 * FoamValueNoise(P / 0.27 - 43) + 0.2 * FoamValueNoise(P / 0.12 + 57);
+  return saturate(fSurf * SurfClumps(P, fDepth, fBreak, fCycle)) * lerp(FOAM_SURF_LEAST, FOAM_SURF_MOST, smoothstep(0.25, 0.7, v));
 }
 
 //! The size of the wakes' clumps of foam (m; WakeClumps): about a hull's width, the eddies of the water it stirred.
