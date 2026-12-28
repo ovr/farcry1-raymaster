@@ -390,27 +390,13 @@ void CD3D12Renderer::UpdateSunCascades(std::span<const SRenderItem> MainItems)
   }
   I3DEngine *p3D = iSystem ? iSystem->GetI3DEngine() : nullptr;
   const int nCascades = std::min(CV_d3d12_ShadowCascades, XR_MAX_CASCADES);
+  if ((nCascades <= 0 || !IsShadowMapsOn()) && m_nCascadeSize)
+    ReleaseCascades();
   if (nCascades <= 0 || !(m_nSceneFlags & SHDF_ALLOWHDR) || m_nRecurseLevel > 1 || m_bReflectionPass || m_bEnvCubePass || m_bSpritePass ||
       m_bShadowMapPass || m_bCascadePass || !p3D || !m_pDevice || !m_pDescriptors || !m_pScene || !m_pScene->GetSun() || !IsShadowMapsOn() ||
       !EnsureFrame() || !EnsureCascadeMaps() || !SetupCascades(nCascades))
     return;
   m_nCascades = nCascades;
-
-  // The terrain in the shadow: the colour of the engine's shadows on it in this frame (the mean of
-  // their objects' colours), else the last one seen.
-  float Tint[3] = {};
-  int nTint = 0;
-  for (const SRenderItem &it : MainItems)
-  {
-    if (it.eDrawClass != eDC_TerrainShadow)
-      continue;
-    Tint[0] += it.pObj->m_Color.r;
-    Tint[1] += it.pObj->m_Color.g;
-    Tint[2] += it.pObj->m_Color.b;
-    nTint++;
-  }
-  for (int i = 0; i < 3 && nTint; i++)
-    m_ShadowTint[i] = Tint[i] / nTint;
 
   // What the casters' scenes change.
   const CCamera Camera = m_Camera;
@@ -528,7 +514,7 @@ void CD3D12Renderer::UpdateSunCascades(std::span<const SRenderItem> MainItems)
     const Vec3 &X = m_vCascadeAxes[0], &Y = m_vCascadeAxes[1], &Z = m_vCascadeAxes[2];
     fprintf(m_pFrameDump.get(), "sun cascades: %d of %d x %d, towards the sun (%.3f %.3f %.3f), x (%.3f %.3f %.3f), y (%.3f %.3f %.3f); %d parts from the camera towards the sun, %d in all; "
             "%d live casters; shadow tint (%.2f %.2f %.2f) of %d\n", m_nCascades, m_nCascadeSize, m_nCascadeSize, Z.x, Z.y, Z.z, X.x, X.y, X.z, Y.x, Y.y, Y.z, (int)nFromCamera,
-            (int)m_CascadeDrawn.size(), nLive, m_ShadowTint[0], m_ShadowTint[1], m_ShadowTint[2], nTint);
+            (int)m_CascadeDrawn.size(), nLive, m_ShadowTint.Value()[0], m_ShadowTint.Value()[1], m_ShadowTint.Value()[2], m_ShadowTint.Last());
     fprintf(m_pFrameDump.get(), "  static casters (d3d12_StaticCasters): %d parts of the full set in the live set too, of %d leaf buffers\n",
             m_nStaticCasterParts, (int)m_StaticCasterBuffers.size());
     if (bCull)
@@ -791,7 +777,7 @@ void CD3D12Renderer::SetCascadeConstants(SFrameConstants &fc) const
   Set4(fc.vCascadeParams, (float)m_nCascades, std::max(CV_d3d12_ShadowSoftness, 0.0f), CASCADE_BLEND, CASCADE_DEPTH_BIAS_M);
   fc.nCascadeTex[0] = (uint32)m_CascadeMaps[0].nSRV;
   fc.nCascadeTex[1] = (uint32)m_CascadeMaps[1].nSRV;
-  Set4(fc.vShadowTint, m_ShadowTint[0], m_ShadowTint[1], m_ShadowTint[2], (float)CV_d3d12_ShadowDebug);
+  Set4(fc.vShadowTint, m_ShadowTint.Value()[0], m_ShadowTint.Value()[1], m_ShadowTint.Value()[2], (float)CV_d3d12_ShadowDebug);
 }
 
 void CD3D12Renderer::DrawCascadeDebug(int nRow)
@@ -830,6 +816,17 @@ void CD3D12Renderer::DrawCascadeDebug(int nRow)
       DrawImmediate(Key, dc, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, VERTEX_FORMAT_P3F_COL4UB_TEX2F, v, 4, Inds, 6);
     }
   }
+}
+
+void CD3D12Renderer::UpdateShadowTint(std::span<const SRenderItem> MainItems)
+{
+  if (!(m_nSceneFlags & SHDF_ALLOWHDR))
+    return;
+  for (const SRenderItem &it : MainItems)
+    if (it.eDrawClass == eDC_TerrainShadow && it.pObj)
+      m_ShadowTint.Add(it.pObj->m_Color.r, it.pObj->m_Color.g, it.pObj->m_Color.b);
+  NoteCameraCut();
+  m_ShadowTint.EndFrame(iTimer ? std::clamp(iTimer->GetFrameTime(), 0.0f, 1.0f) : 0.02f, IsCameraCut());
 }
 
 void CD3D12Renderer::ReleaseCascades()

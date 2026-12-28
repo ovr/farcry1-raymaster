@@ -111,6 +111,7 @@ set(XRENDERD3D12_SOURCES
     D3D12Compute.cpp
     D3D12Barriers.h
     AmbientOcclusion.h
+    ShadowTint.h
     AmbientOcclusion.cpp
     AOXeGtao.cpp
     AOCacao.cpp

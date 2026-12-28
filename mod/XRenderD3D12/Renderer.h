@@ -31,6 +31,7 @@
 #include "Shaders/Constants.h"
 #include "WakeBodies.h"
 #include "SpriteOrder.h"
+#include "ShadowTint.h"
 #include "DrawDistance.h"
 #include "DrawExt.h"
 #include <array>
@@ -782,7 +783,7 @@ public:
   //! cleared, bound for its draws to write the ambient light's part of their colour into
   //! (CD3D12Device::BindAmbient), and the share of a baked light (m_AOBakedShare) from the list's
   //! shadows on the terrain.
-  void BeginAOTarget(const SRenderItem *pItems, int nItems);
+  void BeginAOTarget();
   //! After the main view's opaque list, before the first person objects: the backend's occlusion of
   //! what the depth buffer holds, as a factor (AoResolve.hlsl) the scene drawn so far is multiplied by,
   //! or with the ambient light's target the light it takes from the scene (subtracted).
@@ -978,6 +979,7 @@ public:
   //! NRD's textures, CSPack's table and NRD's instance for w x h (with the kernels' textures); false, logged once, when
   //! NRD is not built in or not available.
   bool UpdatePathNrd(int w, int h);
+  void WritePathTraceUAV(int nSlot, ID3D12Resource *pResource, const D3D12_UNORDERED_ACCESS_VIEW_DESC &View);
   void ReleasePathNrd();
   //! With d3d12_PTCache, the radiance cache's buffer (Shaders/PathCache.hlsli), u3 of CSTrace's table; false, logged once:
   //! none (the paths without it).
@@ -1214,6 +1216,7 @@ public:
   bool m_bReflectionValid = false;          //!< m_pReflectionColor holds a reflection for this frame's ocean
   float m_fReflectionWaterZ = 0;            //!< the water level it mirrors
   float m_fReflectionTime = 0;              //!< ITimer time it was drawn at
+  float m_fReflectionFov = 0;               //!< the camera's field of view then
   Vec3 m_vReflectionCamPos, m_vReflectionCamDir;  //!< the frame's camera it was drawn for
   Matrix44 m_ReflectionViewProj;            //!< world to clip of the mirrored camera (without the water clip)
 
@@ -1444,6 +1447,7 @@ public:
     int nNextFace = 0;                      //!< the face redrawn next
     float fFaceTime = 0;                    //!< ITimer time of the last face drawn
     int nUsedFrame = -1;                    //!< m_nFrames of the last frame an object used it
+    float fUsedTime = 0;                    //!< ITimer time of that frame
   };
   //! Before the main view is drawn (Items: its render items): the cubes of its objects with an auto
   //! cube map, their faces redrawn as r_EnvCMupdateInterval says.
@@ -1531,6 +1535,8 @@ public:
   SShadowMap *FindShadowMap(const void *pFrustum);
   //! The same when the map holds what the frustum shows now (nullptr: it has to be drawn).
   SShadowMap *FindDrawnShadowMap(const void *pFrustum);
+  int ShadowMapSize(const void *pFrustum) const;
+  void FreeShadowMaps();
   void FreeShadowMap(SShadowMap &Map);
   //! A map no longer used goes to m_SpareShadowMaps (the oldest spare is freed past the limit).
   void SpareShadowMap(SShadowMap &Map);
@@ -1630,7 +1636,8 @@ public:
   SCascade m_Cascades[XR_MAX_CASCADES];
   int m_nCascades = 0;                                //!< the cascades of the frame (0: none; the frame constants)
   Vec3 m_vCascadeAxes[3] = { Vec3(1, 0, 0), Vec3(0, 1, 0), Vec3(0, 0, 1) };   //!< the sun's frame: x, y across the maps, z towards the sun
-  float m_ShadowTint[3] = { 0.5f, 0.5f, 0.5f };       //!< the terrain in the shadow (the engine's terrain shadows' colour, the last seen)
+  CShadowTint m_ShadowTint;                 //!< the terrain in the shadow (the engine's terrain shadows' colour)
+  void UpdateShadowTint(std::span<const SRenderItem> MainItems);
   bool m_bCascadePass = false;                        //!< the casters of the cascades are being drawn
   bool m_bRayBehindPass = false;                      //!< UpdateRayBehind's scene is being gathered (m_bCascadePass too)
   int m_nRayBehindParts = 0;                          //!< the parts it noted in the frame
@@ -2071,6 +2078,7 @@ public:
   SPostBlur m_PostSoft;                     //!< the screen blur's (its own radius)
   CD3D12Texture *m_pPostGhost = nullptr;    //!< the flash bang's afterimage: the glow blur at the start of the flash
   bool m_bFlashGhost = false;               //!< m_pPostGhost holds the current flash's afterimage
+  float m_fFlashSeen = 0;                   //!< the flash's share in the last frame (0: none)
   CD3D12Resource m_pMotionHistory;          //!< motion blur: the frame before, as the screen effects left it before the fade
   int m_nMotionHistorySRV = -1;
   int m_nMotionHistoryWidth = 0, m_nMotionHistoryHeight = 0;

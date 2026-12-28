@@ -151,8 +151,10 @@ void CD3D12Renderer::DrawScreenEffects()
   const float fMotion = MotionBlurShare();
   const int nRenderMode = RenderMode();
   UpdateRenderModeOutdoor();
-  if (!fx.bFlashBang)
+  // The afterimage is of the moment a flash starts: another one during it (its share rises again) takes a new one.
+  if (!fx.bFlashBang || fx.fFlashBang > m_fFlashSeen + 0.01f)
     m_bFlashGhost = false;
+  m_fFlashSeen = fx.bFlashBang ? fx.fFlashBang : 0.0f;
   if (!fx.bNightVision && !bBlur && !fx.bFlashBang && !bFade && fMotion <= 0 && !nRenderMode)
     return;
   if (m_pFrameDump)

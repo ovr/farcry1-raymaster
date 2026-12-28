@@ -845,15 +845,16 @@ void CD3D12Renderer::UpdateWaterReflection(std::span<const SRenderItem> Items)
   }
 
   // Due when the last one is older than r_WaterUpdateFactor seconds per metre to the nearest water
-  // (at most 0.3 s), or the camera has moved more than r_WaterUpdateDistance or turned more than
-  // r_WaterUpdateDeltaAngle degrees since.
+  // (at most 0.3 s), or the camera has moved more than r_WaterUpdateDistance, turned more than
+  // r_WaterUpdateDeltaAngle degrees or zoomed since.
   const float fToWater = p3D->GetDistanceToSectorWithWater();
   const float fTime = iTimer ? iTimer->GetCurrTime() : 0.0f;
   const Vec3 vDir = ConvertToRadAngles(Camera.GetAngles());
   const bool bDue = !m_bReflectionValid || fWaterZ != m_fReflectionWaterZ || fTime < m_fReflectionTime ||
                     fTime - m_fReflectionTime > std::min(CV_r_WaterUpdateFactor * fToWater, REFLECTION_MAX_INTERVAL) ||
                     (vPos - m_vReflectionCamPos).GetLength() > CV_r_WaterUpdateDistance ||
-                    vDir.Dot(m_vReflectionCamDir) < cosf(DEG2RAD(CV_r_WaterUpdateDeltaAngle));
+                    vDir.Dot(m_vReflectionCamDir) < cosf(DEG2RAD(CV_r_WaterUpdateDeltaAngle)) ||
+                    Camera.GetFov() > m_fReflectionFov * 1.02f || Camera.GetFov() < m_fReflectionFov * 0.9f;  // out of a scope, into it
   if (!bDue)
     return;
 
@@ -936,6 +937,7 @@ void CD3D12Renderer::UpdateWaterReflection(std::span<const SRenderItem> Items)
   InvalidateFrameConstants();
 
   m_fReflectionTime = fTime;
+  m_fReflectionFov = Camera.GetFov();
   m_vReflectionCamPos = vPos;
   m_vReflectionCamDir = vDir;
   m_bReflectionValid = true;

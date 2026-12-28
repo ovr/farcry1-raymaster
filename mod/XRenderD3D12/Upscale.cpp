@@ -179,7 +179,8 @@ bool CD3D12Renderer::UpdateUpscaler()
   // The scene targets of the mode, their colour HDR or not (the path tracer's and TAA's of the display's size).
   const bool bDisplaySize = !_stricmp(m_UpscalerName.c_str(), NATIVE_SCENE) || !_stricmp(m_UpscalerName.c_str(), TAA_SCENE);
   const int nMode = bDisplaySize ? (int)eUM_NativeAA : std::clamp(CV_d3d12_UpscaleMode, 0, eUM_Num - 1);
-  if (nMode != m_nUpscaleMode || m_bHdrScene != m_bUpscaleHdr)
+  // Without targets too: the device drops them with a new size, and the size may be the old one again by now.
+  if (nMode != m_nUpscaleMode || m_bHdrScene != m_bUpscaleHdr || !m_pDevice->GetSceneColor())
   {
     if (m_nUpscaleOutputSRV >= 0)
       m_pDescriptors->FreeSRV(m_nUpscaleOutputSRV);

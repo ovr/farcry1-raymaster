@@ -268,8 +268,9 @@ bool CD3D12Renderer::MeterHdr(int nSceneSRV, ID3D12Resource *pScene, int nWidth,
 
   // The meter and the adaptation; none in heat vision (the exposure stays as it was). Without a
   // frame just before (the menu, a load) or after the automatic exposure was off, the exposure
-  // is the meter's at once.
-  if (!bAuto || m_Hdr.nMeteredFrame != m_nFrames - 1)
+  // is the meter's at once; at a cut too, and in the frame after it, whose lights are the new shot's.
+  const bool bCut = m_nCutFrame >= 0 && m_nFrames - m_nCutFrame <= 1;
+  if (!bAuto || bCut || m_Hdr.nMeteredFrame != m_nFrames - 1)
     m_Hdr.bAdapted = false;
   m_Hdr.nMeteredFrame = m_nFrames;
   m_Hdr.bExposureHistogram = false;

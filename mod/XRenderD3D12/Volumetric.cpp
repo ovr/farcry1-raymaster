@@ -168,7 +168,7 @@ bool CD3D12Renderer::UpdateVolumetricLight(ID3D12Resource *pDepth, DXGI_FORMAT D
   const bool bIndoors = pArea && !pArea->IsAfectedByOutLights();
   const float fOutdoor = bIndoors && !bRays ? 0.0f : 1.0f;
   const float fIndoors = bIndoors && bRays ? 1.0f : 0.0f;
-  if (m_Volumetric.nOutdoorFrame == m_nFrames - 1)
+  if (m_Volumetric.nOutdoorFrame == m_nFrames - 1 && !IsCameraCut())
   {
     const float fStep = (iTimer ? std::clamp(iTimer->GetFrameTime(), 0.0f, 1.0f) : 0.02f) / FADE_TIME;
     m_Volumetric.fOutdoor = std::clamp(fOutdoor, m_Volumetric.fOutdoor - fStep, m_Volumetric.fOutdoor + fStep);

@@ -201,28 +201,15 @@ void CD3D12Renderer::ReleaseAO(bool bForget)
   }
 }
 
-void CD3D12Renderer::BeginAOTarget(const SRenderItem *pItems, int nItems)
+void CD3D12Renderer::BeginAOTarget()
 {
   // None under the path tracer, which lights the opaque surfaces itself.
   if (!CV_d3d12_AOApply || m_bAOAmbientBound || !IsAOView() || WantsPathTracing() || !UpdateAO() || !m_pAOAmbient)
     return;
-  // The share of the ambient light in a baked light: the terrain in the shadow over the terrain in
-  // the light, the colour of the engine's shadows on it (the mean of their objects'), else the
-  // console's.
-  float Share[3] = {};
-  int nShare = 0;
-  for (int i = 0; i < nItems; i++)
-  {
-    if (pItems[i].eDrawClass != eDC_TerrainShadow || !pItems[i].pObj)
-      continue;
-    const CFColor &c = pItems[i].pObj->m_Color;
-    Share[0] += std::clamp(c.r, 0.0f, 1.0f);
-    Share[1] += std::clamp(c.g, 0.0f, 1.0f);
-    Share[2] += std::clamp(c.b, 0.0f, 1.0f);
-    nShare++;
-  }
+  // The share of the ambient light in a baked light: the terrain in the shadow over the terrain in the light
+  // (ShadowTint.h), on a level without the engine's shadows the console's.
   for (int i = 0; i < 3; i++)
-    m_AOBakedShare[i] = nShare ? Share[i] / nShare : std::clamp(CV_d3d12_AOBakedShare, 0.0f, 1.0f);
+    m_AOBakedShare[i] = m_ShadowTint.IsSeen() ? m_ShadowTint.Value()[i] : std::clamp(CV_d3d12_AOBakedShare, 0.0f, 1.0f);
   InvalidateFrameConstants();
 
   static const float Zero[4] = {};

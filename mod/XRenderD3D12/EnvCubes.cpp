@@ -41,6 +41,7 @@ constexpr int kEnvCubeDrawFlags = DLD_DETAIL_TEXTURES | DLD_TERRAIN_WATER | DLD_
 constexpr int ENV_CUBE_MAX = 8;               //!< cubes kept
 constexpr float ENV_CUBE_SHARE_DIST = 2.0f;   //!< an object this close to a cube of the frame uses it
 constexpr float ENV_CUBE_FOLLOW_DIST = 8.0f;  //!< a cube of an earlier frame this close follows the object
+constexpr float ENV_CUBE_KEEP_SECONDS = 0.7f;  //!< unused for longer, a cube starts again
 constexpr float ENV_CUBE_NEAR = 0.25f;
 
 //! A face in the order of D3D12_TEXTURECUBE_FACE: the axis it looks along, and the directions of
@@ -89,6 +90,7 @@ void CD3D12Renderer::UpdateEnvCubes(std::span<const SRenderItem> Items)
 
   // The cubes of the frame, one per object or group of objects close together: the nearest cube
   // of an earlier frame follows the object, else it gets a new one (or the one unused the longest).
+  const float fTime = iTimer ? iTimer->GetCurrTime() : 0.0f;
   std::vector<int> Claimed;
   for (const SRenderItem &it : Items)
   {
@@ -142,14 +144,17 @@ void CD3D12Renderer::UpdateEnvCubes(std::span<const SRenderItem> Items)
       c.nSize = nSize;
       c.Format = Format;
     }
+    // Unused for a while, or taken over from an object some way off: its pictures are of another time or place.
+    if (c.nFaces && c.nUsedFrame != m_nFrames - 1 && (Dist(c) >= ENV_CUBE_SHARE_DIST || fabsf(fTime - c.fUsedTime) > ENV_CUBE_KEEP_SECONDS))
+      c.nFaces = 0;
     c.vPos = vPos;
     c.nUsedFrame = m_nFrames;
+    c.fUsedTime = fTime;
     Claimed.push_back(nCube);
   }
 
   // The faces due: all of a new cube, else the next one when the last is older than
   // r_EnvCMupdateInterval.
-  const float fTime = iTimer ? iTimer->GetCurrTime() : 0.0f;
   std::vector<std::pair<int, int>> Faces;
   for (int i : Claimed)
   {

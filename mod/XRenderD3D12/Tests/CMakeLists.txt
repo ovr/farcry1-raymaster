@@ -140,6 +140,7 @@ set(XRENDERD3D12_TESTS_SOURCES
     RenderModeOutdoorTests.cpp
     RayBehindTests.cpp
     SpriteOrderTests.cpp
+    ShadowTintTests.cpp
     UnderwaterBodyTests.cpp
     VegetationLightTests.cpp
     ParallaxTests.cpp

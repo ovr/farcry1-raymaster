@@ -1474,6 +1474,9 @@ void CD3D12Renderer::PreLoad (void)
   PurgeSprites();
   // Its static casters (MakeShadowMapFrustum, while it loads).
   m_StaticCasterBuffers.clear();
+  // Its shadows' colour, the cubes that show it.
+  m_ShadowTint.Reset();
+  ReleaseEnvCubes();
   // Its terrain under the ocean's grid (OceanGrid.cpp) and its heights (the camera towards the sun, Cascades.cpp).
   m_OceanGrid.bTerrainStale = true;
   m_TerrainRange.bStale = true;
