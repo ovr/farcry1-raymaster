@@ -916,23 +916,28 @@ SVertexOutput VSMain(SVertexInput In)
   else
   {
     float4 vPos = float4(In.vPos.xyz, 1);
+#ifdef XR_VELOCITY
+    float4 vPrevPos = float4(In.vPrevPos, 1);
+#endif
     // A terrain detail layer lies over the terrain as the original's (its position script
     // PosTerrainLayerOverlay): 5 cm out along the normal, and its clip w 0.005 further, which
     // brings its depth nearer the more the farther it is. The engine builds the layers' vertices
     // a few centimetres off the sectors' (2.6 cm along -x and -y, 1 cm up), so without it a
     // layer is behind its sector wherever the ground falls towards +x and +y.
     const bool bOverlay = HasFlag(DF_DETAIL_LAYER);
+    float3 vOut = 0;
     if (bOverlay)
-      vPos.xyz += In.vNormal * 0.05;
+      vOut = In.vNormal * 0.05;
     // A shell of fur, vParams0.x out along the normal; the bubble wobbling, out along the normal by the noise
     // at its xy moving with vParams1.xy, times vParams1.w (CGVProgBubble_VS20's PosWaterDeform_TNorm).
     if (HasFlag2(DF2_SHADER_FX))
     {
       if (g_DrawExt.vParams3.w == XR_FX_FUR)
-        vPos.xyz += In.vNormal * g_DrawExt.vParams0.x;
+        vOut = In.vNormal * g_DrawExt.vParams0.x;
       else if (g_DrawExt.vParams3.w == XR_FX_BUBBLE)
-        vPos.xyz += In.vNormal * (BubbleNoise(vPos.xy + g_DrawExt.vParams1.xy) * g_DrawExt.vParams1.w);
+        vOut = In.vNormal * (BubbleNoise(vPos.xy + g_DrawExt.vParams1.xy) * g_DrawExt.vParams1.w);
     }
+    vPos.xyz += vOut;
 #ifdef XR_CASCADE_INSTANCES
     Out.vPos = mul(vPos, g_DrawExt.mShadow[nInstance]);
     Out.nSlice = g_DrawExt.nShadowTex[nInstance];
@@ -942,7 +947,8 @@ SVertexOutput VSMain(SVertexInput In)
     vWorldPos = mul(vPos, g_Draw.mWorld).xyz;
 #ifdef XR_VELOCITY
     Out.vCurClip = Out.vPos;
-    Out.vPrevClip = mul(vPos, g_Draw.mPrevWorldViewProj);
+    vPrevPos.xyz += vOut;
+    Out.vPrevClip = mul(vPrevPos, g_Draw.mPrevWorldViewProj);
 #endif
     if (bOverlay)
       Out.vPos.w += 0.005;

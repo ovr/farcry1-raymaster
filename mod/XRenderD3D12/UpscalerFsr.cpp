@@ -147,8 +147,12 @@ public:
     ffxQueryGetProviderVersion Provider = {};
     Provider.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
     m_Name = "AMD FSR Upscaling";
+    m_nMajor = 0;
     if (m_Ffx.Query(&m_Context, &Provider.header) == FFX_API_RETURN_OK && Provider.versionName)
+    {
       m_Name += std::string(" ") + Provider.versionName;
+      m_nMajor = atoi(Provider.versionName);
+    }
     return true;
   }
 
@@ -201,6 +205,8 @@ public:
     Desc.output = ffxApiGetResourceDX12(In.pOutput, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
     if (m_bHdr && In.pExposure)
       Desc.exposure = ffxApiGetResourceDX12(In.pExposure, READ);
+    if (In.pReactive)
+      Desc.reactive = ffxApiGetResourceDX12(In.pReactive, READ);
     Desc.jitterOffset = { In.fJitterX, In.fJitterY };
     Desc.motionVectorScale = { (float)In.nRenderWidth, (float)In.nRenderHeight };
     Desc.renderSize = { (uint32_t)In.nRenderWidth, (uint32_t)In.nRenderHeight };
@@ -225,6 +231,7 @@ public:
   }
 
   const char *GetName() const override { return m_Name.c_str(); }
+  bool TakesReactive() const override { return m_nMajor == 3; }
 
 private:
   HMODULE m_hLoader = nullptr;
@@ -233,6 +240,7 @@ private:
   int m_nWidth = 0, m_nHeight = 0;    //!< the display size of the context
   bool m_bHdr = false;                //!< the HDR scene's linear light (Create's bHdr)
   std::string m_Name;
+  int m_nMajor = 0;                   //!< the version's
   bool m_bDispatchFailed = false;
 };
 

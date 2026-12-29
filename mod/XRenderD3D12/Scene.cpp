@@ -416,6 +416,8 @@ void CScene::Shutdown()
   DestroyEngineElements();
   std::vector<CREScreenProcess *>().swap(m_ScreenProcesses);
   std::vector<std::unique_ptr<CCObject>>().swap(m_TempObjects);
+  std::vector<const CLeafBuffer *>().swap(m_TempMeshes);
+  m_MeshPoses = CMeshPoses();
   m_nTempUsed = 0;
   std::vector<SPermanent>().swap(m_Permanent);
   m_pDefaultObject.reset();

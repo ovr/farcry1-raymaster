@@ -11,6 +11,7 @@
 
 #include "StdAfx.h"
 #include "Renderer.h"
+#include "Scene.h"
 #include "D3D12Device.h"
 #include "D3D12Upload.h"
 #include "Geometry.h"
@@ -356,12 +357,25 @@ struct SChunkSource
   bool bRE = false;
 };
 
+//! The positions of a mesh the CPU deforms, as the frame before drew them (Geometry::GetPrevPositions).
+struct SKeptPose
+{
+  std::vector<float> Positions;         //!< x, y, z of each vertex before the frame nKeptFrame wrote them
+  int nKeptFrame = -1;                  //!< CD3D12Renderer::m_nFrames
+  int nDrawFrame = -1;                  //!< the last frame that drew the mesh with its motion
+  const void *pOwner = nullptr;         //!< whose pose that was; nullptr once two shared the mesh in it
+  bool bView = false;                   //!< the frame nViewFrame has Positions in its memory (else the ones now)
+  D3D12_VERTEX_BUFFER_VIEW View = {};
+  int nViewFrame = -1;
+};
+
 //! What SVertexStream::m_VertBuf.m_pPtr points to for every stream the renderer made. m_VData
 //! is owned (nCapacity bytes) unless nCapacity is 0.
 struct SGeomStream
 {
   CGeomGPUCopy GPU;
   uint32 nCapacity = 0;
+  SKeptPose Pose;
 
   // The index stream of a leaf buffer (CLeafBuffer::m_Indices):
   std::vector<uint16> List;             //!< the indices as triangle lists, material after material
@@ -952,6 +966,24 @@ bool GeometryImpl::ReserveVertices(CVertexBuffer *pVB, int nStream, int nVerts)
   if (nStream == VSF_GENERAL)
     pVB->m_NumVerts = std::max(pVB->m_NumVerts, nVerts);
   return true;
+}
+
+void GeometryImpl::KeepPose(CVertexBuffer *pVB)
+{
+  const SVertexStream &s = pVB->m_VS[VSF_GENERAL];
+  SGeomStream *p = StreamOf(s);
+  if (!p || !s.m_VData || !g_pRenderer || p->Pose.nKeptFrame == g_pRenderer->m_nFrames)
+    return;
+  SKeptPose &Pose = p->Pose;
+  Pose.nKeptFrame = g_pRenderer->m_nFrames;
+  Pose.Positions.clear();
+  const int nSize = VertexSize(pVB->m_vertexformat), nVerts = pVB->m_NumVerts;
+  if (Pose.nDrawFrame < 0 || Pose.nDrawFrame != Pose.nKeptFrame - 1 || nSize < 12 || nVerts <= 0 || (uint32)nVerts * nSize > p->nCapacity)
+    return;
+  Pose.Positions.resize((size_t)nVerts * 3);
+  const uint8 *pSrc = (const uint8 *)s.m_VData;
+  for (int i = 0; i < nVerts; i++)
+    memcpy(&Pose.Positions[(size_t)i * 3], pSrc + (size_t)i * nSize, 12);
 }
 
 void GeometryImpl::Invalidate(SVertexStream &Stream)
@@ -2154,6 +2186,9 @@ void CLeafBuffer::Render(const SRendParams &rParams, CCObject *pObj, TArray<int>
     return;
   if (pObj && rParams.fAlpha < 1.f)
     pObj->m_ObjFlags |= FOB_HASALPHA;
+  // The engine's own statics say who draws them and the plants come without a matrix; what is left are the entities.
+  if (pObj && !rParams.pCaller && rParams.pMatrix && !(rParams.fBending > 0) && g_pRenderer->m_pScene)
+    g_pRenderer->m_pScene->SetMesh(pObj, this);
   for (int i = 0; i < MatCount(this); i++)
   {
     CMatInfo &m = (*m_pMats)[i];
@@ -2214,6 +2249,40 @@ std::optional<SGeomDraw> Geometry::GetDraw(CLeafBuffer *pLB, const CMatInfo *pCh
   d.nFirstVertex = (uint32)std::max(pChunk->nFirstVertId, 0);
   d.nNumVertices = (uint32)std::max(pChunk->nNumVerts, 0);
   return d;
+}
+
+D3D12_VERTEX_BUFFER_VIEW Geometry::GetPrevPositions(CLeafBuffer *pLB, const SGeomDraw &d, const void *pOwner)
+{
+  const CVertexBuffer *pVB = pLB->GetVertexContainer()->m_pVertexBuffer;
+  SGeomStream *p = StreamOf(pVB->m_VS[VSF_GENERAL]);
+  if (!p)
+    return d.VB;
+  SKeptPose &Pose = p->Pose;
+  const int nFrame = g_pRenderer->m_nFrames;
+  if (Pose.nViewFrame != nFrame)
+  {
+    // The frame's first draw of the mesh.
+    Pose.nViewFrame = nFrame;
+    Pose.bView = false;
+    if (Pose.nKeptFrame == nFrame && Pose.pOwner == pOwner && Pose.Positions.size() == (size_t)std::max(pVB->m_NumVerts, 0) * 3)
+    {
+      const uint32 nBytes = (uint32)(Pose.Positions.size() * sizeof(float));
+      if (const D3D12_GPU_VIRTUAL_ADDRESS nGPU = FrameCopy(Pose.Positions.data(), nBytes))
+      {
+        Pose.View = { nGPU, nBytes, 3 * sizeof(float) };
+        Pose.bView = true;
+      }
+    }
+    Pose.pOwner = pOwner;
+  }
+  else if (Pose.pOwner != pOwner)
+  {
+    // Another character's pose in the same buffer: neither's is known.
+    Pose.pOwner = nullptr;
+    Pose.bView = false;
+  }
+  Pose.nDrawFrame = nFrame;
+  return Pose.bView ? Pose.View : d.VB;
 }
 
 std::span<const uint16> Geometry::GetTriangles(CLeafBuffer *pLB, const CMatInfo *pChunk)

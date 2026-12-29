@@ -62,6 +62,9 @@ struct SVertexInput
   float3 vTangent : TANGENT;    //!< the tangent frame (SPipTangents) from the tangent stream
   float3 vBinormal : BINORMAL;
   float3 vTNormal : TNORMAL;
+#ifdef XR_VELOCITY
+  float3 vPrevPos : PREVPOSITION; //!< in the frame before, of a mesh the CPU deforms; else the position itself
+#endif
 };
 
 //! A vertex colour as read (B, G, R, A) to R, G, B, A.

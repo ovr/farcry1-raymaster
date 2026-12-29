@@ -80,6 +80,7 @@ constexpr UINT ROOT_DRAW_EXT = 6;
 //! SPipelineKey::nStreams: the extra vertex streams of a draw.
 constexpr uint8 PIPELINE_STREAM_TEXCOORD1 = 1;    //!< TEXCOORD1 from slot 2 (VERTEX_FORMAT_TEX2F)
 constexpr uint8 PIPELINE_STREAM_TANGENTS = 2;     //!< TANGENT, BINORMAL, TNORMAL from slot 3 (SPipTangents)
+constexpr uint8 PIPELINE_STREAM_PREVPOS = 4;      //!< PREVPOSITION (the motion vectors') from slot 4 (float3 first)
 
 //! Everything a pipeline state depends on. Zero-initialise, then set the members.
 struct SPipelineKey

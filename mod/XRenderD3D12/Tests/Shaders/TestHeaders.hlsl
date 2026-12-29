@@ -5,7 +5,7 @@
 //	File: TestHeaders.hlsl
 //	Description: The unit tests' kernels over the renderer's shader
 //	headers that stand alone (Shader Model 6.0): PathGBuffer.hlsli,
-//	HdrLight.hlsli, HdrToneMap.hlsli, Dither.hlsli, HdrExposure.hlsli, HdrFrameAverage.hlsli, PathCache.hlsli, LightmapLight.hlsli, RenderMode.hlsli, ArrayCoords.hlsli, WaterLight.hlsli, WaterFoam.hlsli, WaterCaustics.hlsli, WaterVolume.hlsli, Underwater.hlsli, AlphaCoverage.hlsli, PbrSpecular.hlsli, Skin.hlsli, RayFace.hlsli, Volumetric.hlsli and Fxaa.hlsli, included as the renderer's
+//	HdrLight.hlsli, HdrToneMap.hlsli, Dither.hlsli, HdrExposure.hlsli, HdrFrameAverage.hlsli, PathCache.hlsli, LightmapLight.hlsli, RenderMode.hlsli, ArrayCoords.hlsli, WaterLight.hlsli, WaterFoam.hlsli, WaterCaustics.hlsli, WaterVolume.hlsli, Underwater.hlsli, AlphaCoverage.hlsli, PbrSpecular.hlsli, Skin.hlsli, Reactive.hlsli, RayFace.hlsli, Volumetric.hlsli and Fxaa.hlsli, included as the renderer's
 //	programs include them. Each kernel runs the tested functions on the
 //	items of g_TestIn and writes what they give to g_TestOut; ShaderTests.cpp
 //	checks it. One compile per kernel (Tests/CMakeLists.txt).
@@ -38,6 +38,7 @@
 #include "AlphaCoverage.hlsli"
 #include "PbrSpecular.hlsli"
 #include "Skin.hlsli"
+#include "Reactive.hlsli"
 #include "RayFace.hlsli"
 #include "Volumetric.hlsli"
 #include "SkyFogBand.hlsli"
@@ -81,6 +82,14 @@ void CSRayFace(uint i : SV_DispatchThreadID)
   const float4 a = TestIn(6 * i), b = TestIn(6 * i + 1);
   const float4x4 m = float4x4(TestIn(6 * i + 2), TestIn(6 * i + 3), TestIn(6 * i + 4), TestIn(6 * i + 5));
   TestOut(i, float4(FaceFromRhw(a.x, a.y, a.z, b.xy, b.zw, m), 0));
+}
+
+//! ReactiveShare (Reactive.hlsli) of g_TestIn[2i] the colour (w 1: the depth moved) and [2i + 1] the one before: out[i].x.
+[numthreads(64, 1, 1)]
+void CSReactive(uint i : SV_DispatchThreadID)
+{
+  if (i < g_Test.nTest.x)
+    TestOut(i, float4(ReactiveShare(TestIn(2 * i).rgb, TestIn(2 * i + 1).rgb, TestIn(2 * i).w > 0), 0, 0, 0));
 }
 
 //! r_Skin's SkinSpecular (Skin.hlsli) of g_TestIn[3i] the normal (xyz) and alpha^2 (w), [3i + 1] the direction towards the

@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "Shader.h"
+#include "MeshPoses.h"
 
 class CREScreenProcess;
 
@@ -231,6 +232,10 @@ public:
 
   //! EF_GetObject(true, -1): a temporary object, Init()ed, valid for this frame.
   CCObject *GetTempObject();
+  //! The mesh a temporary object of the frame is drawn with (CLeafBuffer::Render), for GetMatrixBefore.
+  void SetMesh(const CCObject *pObj, const CLeafBuffer *pMesh);
+  //! The world matrix a temporary object had in the frame before (MeshPoses.h); nullptr where it stood still or was not.
+  const float *GetMatrixBefore(const CCObject *pObj) const;
   //! EF_GetObject(false, n): the permanent object n, a new one for n < 0 or a free n.
   CCObject *GetPermanentObject(int nId);
   //! CCObject::RemovePermanent: the slot is free again (the memory stays with the pool).
@@ -306,6 +311,8 @@ private:
     bool bUsed = false;
   };
   std::vector<std::unique_ptr<CCObject>> m_TempObjects;
+  std::vector<const CLeafBuffer *> m_TempMeshes;  //!< SetMesh's, by m_Id
+  CMeshPoses m_MeshPoses;
   int m_nTempUsed = 0;
   std::vector<SPermanent> m_Permanent;
   std::unique_ptr<CCObject> m_pDefaultObject;

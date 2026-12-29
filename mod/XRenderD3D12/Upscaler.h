@@ -40,6 +40,7 @@ struct SUpscaleInputs
   ID3D12Resource *pExposure = nullptr;  //!< with bHdr: 1 x 1 R32_FLOAT, the factor the light is exposed by after the upscale
   ID3D12Resource *pDepth = nullptr;     //!< its depth, R32_FLOAT (0 near, 1 far)
   ID3D12Resource *pVelocity = nullptr;  //!< R16G16_FLOAT: where each pixel was in the frame before minus where it is, in uv
+  ID3D12Resource *pReactive = nullptr;  //!< R8_UNORM: how much of a pixel the blended surfaces are (TakesReactive); may be none
   ID3D12Resource *pOutput = nullptr;    //!< the picture of the display's size (R8G8B8A8_UNORM; with bHdr its light, R16G16B16A16_FLOAT)
   int nRenderWidth = 0, nRenderHeight = 0;
   float fJitterX = 0, fJitterY = 0;     //!< the frame's jitter (GetJitter), render pixels
@@ -75,6 +76,8 @@ public:
   virtual const char *GetName() const = 0;
   //! It gathers the jittered frames into its picture: the scene's textures get a mip bias for them.
   virtual bool GathersFrames() const { return true; }
+  //! It wants the reactive mask of the frame (SUpscaleInputs::pReactive).
+  virtual bool TakesReactive() const { return false; }
   //! It is the anti-aliasing of d3d12_AA (TAA), not an upscaler for the statistics and the log.
   virtual bool IsAntiAliasing() const { return false; }
 };

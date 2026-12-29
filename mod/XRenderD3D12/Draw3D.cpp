@@ -340,6 +340,7 @@ void CD3D12Renderer::DrawItems(SRenderItem *pItems, int nItems, int eList)
   {
     if (Sprites.nNext >= nEnd)
       return;
+    KeepSceneForReactive();
     GpuSection("blended");
     m_fDrawHeat = 0;
     DrawSprites(Sprites, nEnd);
@@ -631,8 +632,17 @@ void CD3D12Renderer::DrawLeafItem(const SRenderItem &it)
   SDrawConstants dc = DefaultDrawConstants();
   memcpy(dc.mWorld, World.data, sizeof(dc.mWorld));
   memcpy(dc.mWorldViewProj, WorldViewProj.data, sizeof(dc.mWorldViewProj));
+  std::optional<D3D12_VERTEX_BUFFER_VIEW> PrevPos;
   if (!m_bDepthPrepass && !m_bRayCaptureWalk)
+  {
     SetObjectMotion(dc, pObj, World, bNearest);
+    if (pObj->m_pCharInstance && !bNearest && m_bUpscaling && m_pDevice->IsSceneBound())
+    {
+      PrevPos = Geometry::GetPrevPositions(pLB, *Geom, pObj->m_pCharInstance);
+      if (m_pFrameDump)
+        fprintf(m_pFrameDump.get(), "    motion from %s\n", PrevPos->BufferLocation != Geom->VB.BufferLocation ? "the pose a frame ago" : "the pose now");
+    }
+  }
 
   // The diffuse texture; without one the texture the leaf buffer was given (terrain, grass).
   CTexture *pTex = GetDiffuseTexture(pRes);
@@ -831,9 +841,10 @@ void CD3D12Renderer::DrawLeafItem(const SRenderItem &it)
     if (bOceanGrid)
       DrawOceanGrid(Key, dc, *Geom);
     else if (Geom->IsIndexed())
-      DrawGeometry(Key, dc, Geom->Topology, Geom->VB, &Geom->IB, Geom->nNumIndices, Geom->nFirstIndex, Geom->nBaseVertex, pTC1, pTangents, nInstances);
+      DrawGeometry(Key, dc, Geom->Topology, Geom->VB, &Geom->IB, Geom->nNumIndices, Geom->nFirstIndex, Geom->nBaseVertex, pTC1, pTangents, nInstances,
+                   PrevPos ? &*PrevPos : nullptr);
     else
-      DrawGeometry(Key, dc, Geom->Topology, Geom->VB, nullptr, Geom->nNumVertices, Geom->nFirstVertex, 0, pTC1, pTangents, nInstances);
+      DrawGeometry(Key, dc, Geom->Topology, Geom->VB, nullptr, Geom->nNumVertices, Geom->nFirstVertex, 0, pTC1, pTangents, nInstances, PrevPos ? &*PrevPos : nullptr);
   };
   // An object lit in passes (FOB_ZPASS: the ambient and the light map; then for each light an
   // FOB_LIGHTPASS element with that light alone in m_DynLMMask and no ambient): the light passes
