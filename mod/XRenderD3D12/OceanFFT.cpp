@@ -293,13 +293,25 @@ void CD3D12Renderer::UpdateOcean(std::span<const SRenderItem> Items)
     return;
   }
   SOceanState &o = m_Ocean;
-  if (o.nFrame == m_nFrames || !std::any_of(Items.begin(), Items.end(), [](const SRenderItem &it) { return it.eDrawClass == eDC_Water; }))
+  if (o.nCheckFrame == m_nFrames || !std::any_of(Items.begin(), Items.end(), [](const SRenderItem &it) { return it.eDrawClass == eDC_Water; }))
     return;
   if (!EnsureFrame() || !EnsureOceanTargets())
     return;
   const float fWind = std::max(CV_d3d12_WaterWind, 0.5f);
   if ((!o.pH0 || fWind != o.fWind) && !MakeOcean(fWind))
     return;
+  o.nCheckFrame = m_nFrames;
+  // A sea the scene hides; not one seen from below. (Its light on its floor is seen through its surface only.)
+  int &nQuery = o.nQueries[m_pDevice->GetFrameSlot()];
+  const std::span<const uint64> Counts = m_pDevice->GetOcclusionResults();
+  const bool bUnseen = CV_d3d12_WaterSkipUnseen > 0 && nQuery >= 0 && nQuery < (int)Counts.size() && !Counts[nQuery] && !m_bUnderwater && !m_bUnderLine;
+  nQuery = -1;
+  if (o.Sight.Keep(m_nFrames, bUnseen))
+  {
+    if (m_pFrameDump)
+      fprintf(m_pFrameDump.get(), "ocean: unseen for %d frames, its waves those of %d frames ago\n", o.Sight.nUnseen, m_nFrames - o.Sight.nMade);
+    return;
+  }
   // The whitecaps' threshold of each cascade at a chop of 1 / RMS of the divergence (WhitecapJacobian: 1 + chop RMS z),
   // none below the wind d3d12_WaterWhitecapWind; again at a change of the wind or of it.
   const float fOnset = std::max(CV_d3d12_WaterWhitecapWind, 0.0f);

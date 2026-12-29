@@ -331,7 +331,14 @@ void CD3D12Renderer::DrawOceanGrid(const SPipelineKey &Key, const SDrawConstants
   // The waves' depth alone (the grid as drawn, without its pixel shader).
   SPipelineKey DepthKey = Key;
   DepthKey.bDepthOnly = 1;
+  // Its samples counted for UpdateOcean (not known of two grids in a frame).
+  int &nCounted = m_Ocean.nQueries[m_pDevice->GetFrameSlot()];
+  const int nQuery = m_Ocean.nQueryFrame != m_nFrames ? m_pDevice->BeginOcclusion() : -1;
+  m_Ocean.nQueryFrame = m_nFrames;
   DrawGrid(DepthKey);
+  if (nQuery >= 0)
+    m_pDevice->EndOcclusion(nQuery);
+  nCounted = nQuery;
   // The water over the view (the triangle after the grid's), the depth buffer read only and read: Water.hlsl's
   // PSDeferred, vLightPos[2..4] the view's rays, vLightPos[2].w the depth buffer, vLightPos[3].w the triangle's depth:
   // the farthest water's (the disc's edge beyond the camera, 20 m further), the test GREATER, so that the pixels of what

@@ -2322,6 +2322,9 @@ and lists theirs (`NamesObjects`).
     waves behind a nearer crest fail the test (drawn later over it, the storm's water cost 0.9 ms
     more at 4K). What reads the depth after the water (the volumetric light's shafts, the blended
     list's test) stops at the waves.
+  - While the scene hides all of it (`d3d12_WaterSkipUnseen`, 1; not saved; `OceanSight.h`) the waves are made one
+    frame in 8: an occlusion query counts the samples of the grid's depth pass, known some frames later, and after three
+    counts of none in a row the FFTs are left out, but not under the water. 0: every frame.
   - Shaded once a pixel (`d3d12_WaterDeferred`, 1; 0 shades the grid as it is drawn; not saved).
     The grid's cells are some 30 pixels across at 4K, and its triangles shaded the 2 x 2 quads
     along their edges twice (Carrier's water 0.41 ms more than the flat disc's at 512 segments,

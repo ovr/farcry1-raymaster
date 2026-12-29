@@ -259,6 +259,9 @@ void CD3D12Renderer::RegisterVariables()
                      "With d3d12_WaterFFT: the ocean drawn as a fine grid around the camera raised to the waves' height (the "
                      "FFT ocean's and the wakes'; their crests against the sky and the shore), lower in shallow water, flat "
                      "under the boats and at a camera at the water; 0: the game's flat disc, the frames before");
+  iConsole->Register("d3d12_WaterSkipUnseen", &CV_d3d12_WaterSkipUnseen, 1, 0,
+                     "1: while the scene hides the whole ocean its waves (d3d12_WaterFFT) are made one frame in 8, the GPU's time "
+                     "saved; 0: every frame");
   iConsole->Register("d3d12_WaterDeferred", &CV_d3d12_WaterDeferred, 1, 0,
                      "With d3d12_WaterGeometry: the ocean's grid drawn into the depth alone, then its water shaded once a pixel "
                      "over the view where it is (its small triangles shaded the pixels along their edges twice); 0: the grid "

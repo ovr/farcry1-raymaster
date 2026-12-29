@@ -35,6 +35,7 @@
 #include "DrawDistance.h"
 #include "DrawExt.h"
 #include "Wind.h"
+#include "OceanSight.h"
 #include <array>
 #include <optional>
 
@@ -1284,6 +1285,10 @@ public:
     double fFoamTime = 0;                   //!< its time (s)
     int nTables = -1;                       //!< the kernels' descriptor tables
     int nFrame = -1;                        //!< the frame the waves were made in, -1 none yet
+    int nCheckFrame = -1;                   //!< the last frame UpdateOcean ran in
+    SOceanSight Sight;                      //!< d3d12_WaterSkipUnseen
+    int nQueries[D3D12_FRAMES] = { -1, -1 };  //!< by frame slot: the occlusion query of its grid's depth pass (-1: none)
+    int nQueryFrame = -1;                   //!< the last frame with such a pass
     bool bFailed = false;                   //!< no targets (until d3d12_WaterFFT 0)
     float fWind = 0;                        //!< the wind of the sea in pH0
     float fSlopeRMS = 0;                    //!< its slopes' RMS along an axis
@@ -2385,6 +2390,7 @@ public:
   static inline int CV_d3d12_WaterVolume = 1;       //!< the light in the ocean's water: attenuation by channel, scattering, Snell's window (0: the fog volume's fog, the frames before)
   static inline int CV_d3d12_WaterWakes = 1;        //!< the wakes of the bodies moving through the ocean, their foam (Wake.cpp; 0: none, the frames before)
   static inline int CV_d3d12_WaterGeometry = 1;     //!< the ocean's grid raised to the waves in place of the game's flat disc (OceanGrid.cpp; 0: the disc, the frames before)
+  static inline int CV_d3d12_WaterSkipUnseen = 1;   //!< 1: an ocean the scene hides has its waves made one frame in 8 (UpdateOcean; 0: every frame)
   static inline int CV_d3d12_WaterDeferred = 1;     //!< the grid's depth first, then its water shaded once a pixel over the view (DrawOceanGrid; 0: the grid shaded as drawn)
   static inline int CV_d3d12_WaterUnder = 1;        //!< the view from under the ocean's surface: the light in its water, the sun's shafts (Underwater.cpp; 0: the fog volume's fog, the frames before)
   static inline int CV_d3d12_WaterUnderShare = 1;   //!< under the ocean's surface the sun's light at one point of each pixel's ray, the 4 x 4 window round a pixel its ray's segments, the segments' weights in closed form (Underwater.cpp; 0: four points a pixel shared by its quad, the frames before)
