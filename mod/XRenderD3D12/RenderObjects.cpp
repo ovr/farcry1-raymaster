@@ -77,6 +77,8 @@ namespace
       waves.AddIndex(2);
     waves[n] = SWaveForm2();
     waves[n + 1] = SWaveForm2();
+    // The engine fills the numbers and leaves the form to the renderer: a sine.
+    waves[n].m_eWFType = waves[n + 1].m_eWFType = eWF_Sin;
     pObj->m_NumWFX = (short)n;
     pObj->m_NumWFY = (short)(n + 1);
     if (ppWaves)
@@ -373,6 +375,8 @@ void CScene::AddWaves(CCObject *pObj, SWaveForm2 **ppWaves)
     m_WaveOwners.resize(n + 2, nullptr);
   m_WaveOwners[n] = pObj;
   m_WaveOwners[n + 1] = pObj;
+  m_WaveValues.resize(std::max(m_WaveValues.size(), m_WaveOwners.size()));
+  m_WaveValues[n].bHave = m_WaveValues[n + 1].bHave = false;
 }
 
 bool CScene::GetWaves(const CCObject *pObj, const SWaveForm2 **ppX, const SWaveForm2 **ppY) const
@@ -388,6 +392,24 @@ bool CScene::GetWaves(const CCObject *pObj, const SWaveForm2 **ppX, const SWaveF
     *ppX = &CCObject::m_Waves[nX];
   if (ppY)
     *ppY = &CCObject::m_Waves[nY];
+  return true;
+}
+
+bool CScene::GetWind(const CCObject *pObj, Wind::SWind &w)
+{
+  const SWaveForm2 *Waves[2];
+  if (!GetWaves(pObj, &Waves[0], &Waves[1]) || !(pObj->m_fBending > 0))
+    return false;
+  const int Index[2] = { pObj->m_NumWFX, pObj->m_NumWFY };
+  for (int i = 0; i < 2; i++)
+  {
+    SWaveValue &v = m_WaveValues[Index[i]];
+    if (!v.bHave)
+      v = { true, EvalWave(*Waves[i], m_fWaveTime), EvalWave(*Waves[i], m_fWaveTimeBefore) };
+    w.vNow[i] = v.fNow;
+    w.vBefore[i] = v.fBefore;
+  }
+  w.fBending = pObj->m_fBending;
   return true;
 }
 

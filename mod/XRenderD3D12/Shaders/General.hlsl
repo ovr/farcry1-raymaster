@@ -290,6 +290,7 @@
 #include "Parallax.hlsli"
 #include "PbrSpecular.hlsli"
 #include "Skin.hlsli"
+#include "Wind.hlsli"
 #if defined(XR_RAY_REFL) || defined(XR_RAY_LIGHT)
 #include "RayShade.hlsli"
 #endif
@@ -938,6 +939,9 @@ SVertexOutput VSMain(SVertexInput In)
         vOut = In.vNormal * (BubbleNoise(vPos.xy + g_DrawExt.vParams1.xy) * g_DrawExt.vParams1.w);
     }
     vPos.xyz += vOut;
+    const SWind Wind = WindOf(g_Draw.mWorld);
+    if (Wind.fBending != 0)
+      vPos.xyz = WindBend(vPos.xyz, Wind.vNow, Wind.fBending);
 #ifdef XR_CASCADE_INSTANCES
     Out.vPos = mul(vPos, g_DrawExt.mShadow[nInstance]);
     Out.nSlice = g_DrawExt.nShadowTex[nInstance];
@@ -948,6 +952,8 @@ SVertexOutput VSMain(SVertexInput In)
 #ifdef XR_VELOCITY
     Out.vCurClip = Out.vPos;
     vPrevPos.xyz += vOut;
+    if (Wind.fBending != 0)
+      vPrevPos.xyz = WindBend(vPrevPos.xyz, Wind.vBefore, Wind.fBending);
     Out.vPrevClip = mul(vPrevPos, g_Draw.mPrevWorldViewProj);
 #endif
     if (bOverlay)

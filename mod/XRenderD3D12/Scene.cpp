@@ -424,6 +424,7 @@ void CScene::Shutdown()
   std::vector<SFogVolume>().swap(m_FogVolumes);
   std::vector<CCObject *>().swap(m_Skinned);
   std::vector<const CCObject *>().swap(m_WaveOwners);
+  std::vector<SWaveValue>().swap(m_WaveValues);
   CCObject::m_Waves.Free();
   CCObject::m_ObjMatrices.clear();
   CCObject::m_ObjMatrices.shrink();
@@ -713,6 +714,12 @@ void CScene::EndEf3D(int nFlags)
     g_pRenderer->m_nRecurseLevel = std::max(m_nDepth, 1);
   if (m_nDrawing == 1)
   {
+    if (g_pRenderer->m_nFrameID != m_nWaveFrame)
+    {
+      m_nWaveFrame = g_pRenderer->m_nFrameID;
+      m_fWaveTimeBefore = m_fWaveTime;
+      m_fWaveTime = iTimer ? iTimer->GetCurrTime() : 0.0f;
+    }
     UpdateScreenFx();
     // The scenes this one shows (the pictures of new far vegetation sprites, the shadow maps, the
     // environment cubes, the water reflection, a mirror's), rendered from here, nested in this one.

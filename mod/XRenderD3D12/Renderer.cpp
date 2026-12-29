@@ -511,6 +511,9 @@ void CD3D12Renderer::RegisterVariables()
                      "1: the reflections by rays of the materials of the RayMaster maps (d3d12_RTPbrReflections) less where their "
                      "texture's ambient occlusion (raymaster/<texture>_pbr_m.dds, its blue) hides them: the pits between a metal's "
                      "treads and the holes of its mesh dark, not the scene's light; 0: none (the frames before)");
+  iConsole->Register("r_VegetationBending", &CV_r_VegetationBending, 1, 0,
+                     "1: the plants bend in the wind (the trees' crowns, the bushes and the grass that the engine gives waves), with "
+                     "their shadows and in the scene for rays; 0: they stand still (the frames before)");
   iConsole->Register("r_Skin", &CV_r_Skin, 1, 0,
                      "1: the characters' faces and heads (their textures under objects/characters named face or head) lit as skin, "
                      "with the raster and the path tracer: a broad highlight that reflects little head on and more towards grazing "

@@ -124,15 +124,18 @@ void SunBasis(const Vec3 &vToSun, Vec3 &x, Vec3 &y, Vec3 &z)
 
 }
 
-uint64 PartKey(const SRenderItem &it)
+uint64 PlaceKey(const Vec3 &v, uint64 h)
 {
-  const Vec3 v = it.pObj->GetTranslation();
   uint32 Bits[3];
   memcpy(Bits, &v, sizeof(Bits));
-  uint64 h = (uint64)(uintptr_t)it.pRE;
   for (uint32 b : Bits)
     h = (h ^ b) * 0x100000001B3ull;
   return h;
+}
+
+uint64 PartKey(const SRenderItem &it)
+{
+  return PlaceKey(it.pObj->GetTranslation(), (uint64)(uintptr_t)it.pRE);
 }
 
 namespace
@@ -438,6 +441,7 @@ void CD3D12Renderer::UpdateSunCascades(std::span<const SRenderItem> MainItems)
   m_nCascadeSet = 0;
   m_CascadeDrawn.clear();
   m_StaticCasterItems.clear();
+  m_CascadeWinds.clear();
   m_nStaticCasterParts = 0;
   m_bNoteStaticCasters = CV_d3d12_StaticCasters != 0;
   ClearSet(m_CascadeMaps[0]);
@@ -585,7 +589,11 @@ void CD3D12Renderer::DrawCascadeItems(std::span<const SRenderItem> Items, std::u
     if (pDrawn && !pDrawn->insert(PartKey(it)).second)
       continue;
     if (m_bNoteStaticCasters && m_nCascadeSet == 0 && IsStaticCaster(it))
+    {
       m_StaticCasterItems.push_back(it);
+      if (Wind::SWind w; GetPlantWind(it.pObj, w))
+        m_CascadeWinds[PlaceKey(it.pObj->GetTranslation())] = w;
+    }
     SPart p = { &it, Vec3(0, 0, 0), -1 };
     PartSphere(it, p.c, p.r);
     p.bDiscards = it.eDrawClass == eDC_AlphaTest || it.eDrawClass == eDC_AlphaTestVColor || GetAlphaRef(it.pShader, it.pRes) > 0;

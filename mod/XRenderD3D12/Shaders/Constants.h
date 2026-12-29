@@ -232,7 +232,8 @@ struct SFrameConstants
 //! b1: per draw, the header that every draw uploads: 256 bytes, one block of the upload ring (Draw.cpp).
 struct SDrawHead
 {
-  XR_FLOAT4X4(mWorld);            //!< object to world (identity for world space vertices)
+  XR_FLOAT4X4(mWorld);            //!< object to world (identity for world space vertices); its fourth column, unused by the
+                                  //!< transform, the wind that bends a plant (Wind.h's Pack), else (0, 0, 0, 1)
   XR_FLOAT4X4(mWorldViewProj);    //!< object to clip
   XR_FLOAT4X4(mPrevWorldViewProj);  //!< the motion vectors of an upscaler: object to clip in the frame before (all 0: as mWorldViewProj, still on the screen)
   XR_FLOAT4(vColor);              //!< multiplies the result (material / object colour)
