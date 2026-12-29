@@ -165,6 +165,7 @@ Details: [Parallax and generated normals (RayMaster)](mod/XRenderD3D12/README.md
 | `r_PbrNormals` | `1` |  | Normal maps made from the texture for the materials without one; 0 off |
 | `r_PbrRoughness` | `1` |  | The highlights by the textures' roughness; 0 the game's |
 | `r_PbrAO` | `1` |  | The reflections by rays darker in the textures' ambient occlusion; 0 off |
+| `r_VegetationBending` | `1` |  | The plants bend in the wind; 0 they stand still |
 | `r_Skin` | `1` |  | The characters' faces lit as skin; 0 off |
 
 ### View distance and detail

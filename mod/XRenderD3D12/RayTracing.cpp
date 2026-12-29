@@ -26,6 +26,7 @@
 #include "D3D12Pipeline.h"
 #include "RayTracing.h"
 #include "Scene.h"
+#include "Wind.h"
 #include "Shaders/RayConstants.h"
 
 using Microsoft::WRL::ComPtr;
@@ -300,7 +301,8 @@ void CD3D12RayScene::CaptureDraw(const SPipelineKey &Key, const SDrawConstants &
   // Its mWorld must be the object's: times the camera's it is the draw's mWorldViewProj.
   const bool bReflection = m_bCapturingReflection;
   const float *w = dc.mWorld, *vp = bReflection ? m_ReflectionViewProj.data : m_ViewProj.data, *wvp = dc.mWorldViewProj;
-  if (w[3] != 0 || w[7] != 0 || w[11] != 0 || w[15] != 1)
+  const bool bWind = Wind::IsPacked(w);
+  if (!bWind && (w[3] != 0 || w[7] != 0 || w[15] != 1))
   {
     m_nSkippedTransform += bReflection ? 0 : 1;
     return;
@@ -312,7 +314,7 @@ void CD3D12RayScene::CaptureDraw(const SPipelineKey &Key, const SDrawConstants &
   {
     for (int c = 0; c < 4; c++)
     {
-      const float f = w[r * 4] * vp[c] + w[r * 4 + 1] * vp[4 + c] + w[r * 4 + 2] * vp[8 + c] + w[r * 4 + 3] * vp[12 + c];
+      const float f = w[r * 4] * vp[c] + w[r * 4 + 1] * vp[4 + c] + w[r * 4 + 2] * vp[8 + c] + (r == 3 ? vp[12 + c] : 0);
       if (fabsf(f - wvp[r * 4 + c]) > 1e-3f * fMax + 1e-5f)
       {
         m_nSkippedTransform += bReflection ? 0 : 1;
@@ -430,6 +432,9 @@ void CD3D12RayScene::CaptureDraw(const SPipelineKey &Key, const SDrawConstants &
       d.Transform[r][c] = w[c * 4 + r];
   }
   d.nHash = DrawHash(d);
+  // Bent after the hash: a plant kept from the last reflection is the same one, whatever the wind was then.
+  for (int r = 0; r < 3 && bWind; r++)
+    d.Transform[r][2] += d.Transform[r][0] * m_vCaptureShear[0] + d.Transform[r][1] * m_vCaptureShear[1];
   d.eSource = bReflection ? SOURCE_REFLECTION : m_eCaptureSource;
   d.bLive = !bReflection && m_bCaptureLive;
   d.bSky = m_bCaptureMaterial && m_bCaptureSky;

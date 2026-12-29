@@ -128,6 +128,8 @@ public:
   //! material's colour in it), times 2 / its scale where DF_LIGHTING lights it (the albedo is scale / 2 of its colour).
   static void PathAmbient(const SDrawConstants &dc, float vAmbient[3]);
   void ClearCaptureMaterial() { m_bCaptureMaterial = false; }
+  //! The shear of the draws captured whose mWorld has the wind of a plant (Wind.h).
+  float m_vCaptureShear[2] = {};
   void EndCapture() { m_bCapturing = false; }
   bool IsCapturing() const { return m_bCapturing; }
   //! The water's planar reflection is drawn: its static draws until EndReflectionCapture replace those

@@ -34,6 +34,7 @@
 #include "ShadowTint.h"
 #include "DrawDistance.h"
 #include "DrawExt.h"
+#include "Wind.h"
 #include <array>
 #include <optional>
 
@@ -529,6 +530,8 @@ public:
   //! upscaler or the path tracer, its scene targets bound (BeginMainScene).
   void BeginScene3D();
   void DrawLeafItem(const SRenderItem &it);
+  //! r_VegetationBending: the wind on an object in the pass being drawn, false with none.
+  bool GetPlantWind(const CCObject *pObj, Wind::SWind &w);
   //! Heat vision: how hot an item is, 0 to 1 (FOB_HOTAMBIENT, a heat source among its lights).
   float ItemHeat(const SRenderItem &it) const;
   //! The lights of an object besides the sun as the draw's own lights (SDrawConstants::vLightPos).
@@ -1669,6 +1672,7 @@ public:
   int m_nCascadeFrame = -1;                           //!< m_nFrames of the cascades (m_nCascades), when drawn
   std::unordered_set<uint64> m_CascadeDrawn;          //!< the parts drawn into the full set (DrawCascadeItems)
   std::vector<SRenderItem> m_StaticCasterItems;       //!< d3d12_StaticCasters: the full set's parts of static casters, for the live set
+  std::unordered_map<uint64, Wind::SWind> m_CascadeWinds; //!< the winds of its plants by their places (PlaceKey), for the live set
   bool m_bNoteStaticCasters = false;                  //!< DrawCascadeItems notes them (while the full set is drawn)
   int m_nStaticCasterParts = 0;                       //!< the parts of them the live set got in the frame
   bool m_bCascadeCull = false;                        //!< d3d12_CascadeCull: CScene::AddEf leaves out the parts no slice takes (in the casters' scenes)
@@ -2340,6 +2344,7 @@ public:
   static inline int CV_r_TexUpscaledLight = 0;      //!< 1: those of the templates that add light too (0: their own pictures, AddsLight in Shader.cpp)
   static inline int CV_r_TexUpscaledSky = 0;        //!< 1: the sky boxes' too (0: their own pictures, DrawSkyItem)
   static inline int CV_r_PbrAO = 1;                 //!< 1: the reflections by rays less where the RayMaster maps' ambient occlusion hides them (0: none)
+  static inline int CV_r_VegetationBending = 1;     //!< 1: the plants bend in the wind as the engine asks (Wind.h; 0: still, the frames before)
   static inline int CV_r_Skin = 1;                  //!< 1: the characters' faces and heads lit as skin (Skin.hlsli; 0: as the templates, the frames before)
   static inline float CV_r_SkinRoughness = 0.55f;   //!< the matte skin's perceptual roughness (no gloss in the texture's alpha)
   static inline float CV_r_SkinRoughnessOily = 0.35f; //!< the oily skin's (the gloss at SKIN_GLOSS_OILY: the lips, the nose; the wet rims smoother)

@@ -64,7 +64,7 @@ not in the repository.
     saying whose it is: found again by its mesh at the nearest place of the frame before that nothing stands at now, at
     most 5 m off (`MeshPoses.h`). A character's limbs move with its pose: the
     engine deforms its mesh on the CPU, and the positions the frame before drew go to the vertex shader beside the new ones
-    (`Geometry::GetPrevPositions`). The weapon (`FOB_NEAREST`) has
+    (`Geometry::GetPrevPositions`). The plants bend in the wind of then and now (`Wind.h`). The weapon (`FOB_NEAREST`) has
     none.
   - FSR 3.1 gets a reactive mask (`d3d12_UpscaleReactive`, 1; `Reactive.cpp`): how much of a pixel the smoke, the fire and
     the flashes are, which write no motion: what changed in the scene since the frame's first particles, the water aside.
@@ -1528,7 +1528,7 @@ not in the repository.
   300 m, and a point under the terrain shaded its sun ray along the terrain: the share fell, the albedo
   divided by it flashed bright from frame to frame, in stripes (Pier's canyon; test: unit tests
   `PathTrace_PixelSurface`, `PathTrace_TerrainShare`, `render_tests` suite `ptshare`). The leaves keep
-  the raster's point (they bend in the wind, the rays' scene's do not). While the path tracer is on the vegetation's vertex colours
+  the raster's point (they bend in the wind, the rays' scene's lean whole, `Wind.h`). While the path tracer is on the vegetation's vertex colours
   are baked without the light (the engine's values again on a change), and the grass that fades in or
   out is alpha tested among the opaque surfaces (its alpha times the fade: it thins out), not blended
   after them; but for the plants in the water (`d3d12_PTWaterPlants`, 1: those whose bounds reach under
@@ -2797,6 +2797,14 @@ and lists theirs (`NamesObjects`).
 
 ## Vegetation sprites and terrain detail
 
+- The plants bend in the wind (`r_VegetationBending`, 1; not saved; 0: they stand still). The engine gives a plant's
+  object two waves (`CCObject::AddWaves`; it fills in the numbers, the form is a sine) and how much it bends; the vertex
+  shader bends it as the game's own ones do (`Shaders/Wind.hlsli`), the depth prepass, the shadow maps and the live
+  cascades alike: the bend goes in the free column of the draw's world matrix, with the last frame's for the motion
+  vectors. In the rays' scene a plant leans whole, by the bend at 0.8 of its height (`Wind::Shear`), so that the crown's
+  shadow lies on the crown; the far sprites stand still. The frame dump has "bent by the wind" lines. Against the
+  original on Training's beach the near palm's crown goes the same way by the same pixel at 1080p (unit tests
+  `WindTests.cpp`).
 - The far vegetation sprites are made when a level is loaded (before its first frame): each object
   that `MakeSprite` gets is drawn from its 24 directions, `d3d12_SpriteRes` texels a side (128,
   32 to 256) into a texture array per object; the log says how many were made and how long it

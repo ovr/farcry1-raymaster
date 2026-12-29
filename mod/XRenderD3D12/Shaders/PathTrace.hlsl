@@ -162,7 +162,7 @@ RayDesc PixelSurfaceRay(float3 vPos)
 //! The pixel's point vPos (from the depth buffer) and its face vFace on the ray scene's surface the raster drew there:
 //! the nearest hit (alpha tested as TraceScene) among the instances of nMask of PixelSurfaceRay, and that triangle's
 //! normal on the camera's side. The vegetation's (nMaterial, PathGBufferMaterial) as they are: its leaves bend in the
-//! wind as the ray scene's do not. Where the ray finds nothing (a surface the ray scene leaves out), vPos and vFace as
+//! wind where the ray scene's plants lean whole. Where the ray finds nothing (a surface the ray scene leaves out), vPos and vFace as
 //! they are too.
 void PixelSurface(inout float3 vPos, inout float3 vFace, uint nMaterial, uint nMask)
 {

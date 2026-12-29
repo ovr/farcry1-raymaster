@@ -552,6 +552,23 @@ bool CD3D12Renderer::PbrReflects(const CTexture &Diffuse) const
          PbrMeanRoughness(Diffuse) <= (Diffuse.m_pPbrM->m_vPbrMean[1] >= PBR_REFLECT_METAL ? PBR_REFLECT_METAL_ROUGH : PBR_REFLECT_ROUGH);
 }
 
+bool CD3D12Renderer::GetPlantWind(const CCObject *pObj, Wind::SWind &w)
+{
+  // The picture of a far plant is taken once.
+  if (CV_r_VegetationBending <= 0 || m_bSpritePass)
+    return false;
+  if (m_pScene->GetWind(pObj, w))
+    return true;
+  // The engine's casters among the live ones have no waves: as the plant that stands there.
+  if (m_CascadeWinds.empty() || !m_bCascadePass || m_nCascadeSet != 1)
+    return false;
+  const auto it = m_CascadeWinds.find(PlaceKey(pObj->GetTranslation()));
+  if (it == m_CascadeWinds.end())
+    return false;
+  w = it->second;
+  return true;
+}
+
 void CD3D12Renderer::DrawLeafItem(const SRenderItem &it)
 {
   // A light mapped surface's copy for a light its light map has (CScene::BuildLists).
@@ -632,6 +649,15 @@ void CD3D12Renderer::DrawLeafItem(const SRenderItem &it)
   SDrawConstants dc = DefaultDrawConstants();
   memcpy(dc.mWorld, World.data, sizeof(dc.mWorld));
   memcpy(dc.mWorldViewProj, WorldViewProj.data, sizeof(dc.mWorldViewProj));
+  if (Wind::SWind PlantWind; GetPlantWind(pObj, PlantWind))
+  {
+    Wind::Pack(dc.mWorld, PlantWind);
+    if (m_pFrameDump)
+      fprintf(m_pFrameDump.get(), "bent by the wind: waves (%.3f, %.3f), before (%.3f, %.3f), by the height %.4f\n", PlantWind.vNow[0], PlantWind.vNow[1],
+              PlantWind.vBefore[0], PlantWind.vBefore[1], PlantWind.fBending);
+    if (const CLeafBuffer *pVC = pLB->GetVertexContainer(); pVC && m_pRayScene)
+      Wind::Shear(PlantWind, pVC->m_vBoxMax.z, m_pRayScene->m_vCaptureShear);
+  }
   std::optional<D3D12_VERTEX_BUFFER_VIEW> PrevPos;
   if (!m_bDepthPrepass && !m_bRayCaptureWalk)
   {

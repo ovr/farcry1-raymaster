@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "Shader.h"
+#include "Wind.h"
 #include "MeshPoses.h"
 
 class CREScreenProcess;
@@ -75,6 +76,8 @@ struct SRenderItem
 
 //! A leaf item's part at its place: its render element and its object's position (Cascades.cpp).
 uint64 PartKey(const SRenderItem &it);
+//! A place, hashed into h.
+uint64 PlaceKey(const Vec3 &v, uint64 h = 0);
 
 //! A particle sprite of EF_AddSpriteToScene (camera facing quads in world space).
 struct SSceneSprite
@@ -249,9 +252,10 @@ public:
   //! CCObject::AddWaves: two new waves of CCObject::m_Waves (indices from 1 every frame).
   void AddWaves(CCObject *pObj, SWaveForm2 **ppWaves);
   //! The bending waves of an object (m_NumWFX / m_NumWFY, a union with m_nLod and m_nTemplId):
-  //! false unless AddWaves gave the object its waves in this frame. Evaluate them with EvalWave
-  //! at ITimer::GetCurrTime(); m_fBending scales the bending.
+  //! false unless AddWaves gave the object its waves in this frame.
   bool GetWaves(const CCObject *pObj, const SWaveForm2 **ppX, const SWaveForm2 **ppY) const;
+  //! The wind on an object that has them (its waves evaluated once a frame): false without them or its bending.
+  bool GetWind(const CCObject *pObj, Wind::SWind &w);
   //! Changes whenever the camera of the matrices may have changed (every scene and after a
   //! nested scene); CCObject::m_VPMatrixFrame holds the value its matrices were derived with.
   short GetMatrixSerial() const { return m_nMatrixSerial; }
@@ -317,6 +321,14 @@ private:
   std::vector<SPermanent> m_Permanent;
   std::unique_ptr<CCObject> m_pDefaultObject;
   std::vector<const CCObject *> m_WaveOwners;     //!< the object of each wave of CCObject::m_Waves
+  struct SWaveValue
+  {
+    bool bHave = false;
+    float fNow, fBefore;
+  };
+  std::vector<SWaveValue> m_WaveValues;           //!< by the same index: GetWind's
+  float m_fWaveTime = 0, m_fWaveTimeBefore = 0;   //!< ITimer::GetCurrTime of this frame's scenes and of the last one's
+  int m_nWaveFrame = -1;
 
   std::vector<SFogVolume> m_FogVolumes;           //!< ID n at [n - 1]
   std::vector<CREScreenProcess *> m_ScreenProcesses;

@@ -113,6 +113,7 @@ set(XRENDERD3D12_SOURCES
     D3D12Barriers.h
     AmbientOcclusion.h
     ShadowTint.h
+    Wind.h
     MeshPoses.h
     DisplayGamma.h
     BloomLevels.h
