@@ -460,13 +460,13 @@ public:
   //! upscaler's scene (its size, jitter and mip bias).
   void MakeFrameConstants(SFrameConstants &fc, bool bScene) const;
   //! One draw: the pipeline state of Key, dc as b1, VB in slot 0 with the default stream in slot 1
-  //! and pTexCoord1 in slot 2, pTangents in slot 3, the index buffer when pIB; nCount indices (or
+  //! and pTexCoord1 in slot 2, pTangents in slot 3, pPrevPos in slot 4 (where the motion is written), the index buffer when pIB; nCount indices (or
   //! vertices) from nFirst. Viewport m_Viewport with the depth range m_fDepthMin..m_fDepthMax;
   //! scissor from SetScissor or m_bItemScissor (in an upscaler's scene both scaled to its size,
   //! and the key's target 0 made 3).
   void DrawGeometry(const SPipelineKey &Key, const SDrawConstants &dc, D3D_PRIMITIVE_TOPOLOGY eTopology, const D3D12_VERTEX_BUFFER_VIEW &VB,
     const D3D12_INDEX_BUFFER_VIEW *pIB, uint32 nCount, uint32 nFirst = 0, int nBaseVertex = 0, const D3D12_VERTEX_BUFFER_VIEW *pTexCoord1 = nullptr,
-    const D3D12_VERTEX_BUFFER_VIEW *pTangents = nullptr, uint32 nInstances = 1);
+    const D3D12_VERTEX_BUFFER_VIEW *pTangents = nullptr, uint32 nInstances = 1, const D3D12_VERTEX_BUFFER_VIEW *pPrevPos = nullptr);
   //! The same with the vertices (and indices) copied into per frame memory. Fans are not supported
   //! by Direct3D 12: the callers make lists.
   void DrawImmediate(const SPipelineKey &Key, const SDrawConstants &dc, D3D_PRIMITIVE_TOPOLOGY eTopology, int nVertexFormat,
@@ -674,6 +674,22 @@ public:
     bool bPrev = false;                     //!< Prev is of the frame upscaled before
   };
   std::unordered_map<const void *, SObjectMotion> m_ObjectMotion;
+  // Reactive.cpp: the upscaler's reactive mask (d3d12_UpscaleReactive).
+  bool EnsureReactiveTargets();
+  //! Before the particles of the main view: the upscaler's scene as it is before the first ones, for the mask.
+  void KeepSceneForReactive();
+  //! Before the upscale: the mask, readable; nullptr with none kept this frame.
+  ID3D12Resource *MakeReactiveMask();
+  void ReleaseReactive();
+  struct SReactiveState
+  {
+    CD3D12Texture *pColor = nullptr, *pDepth = nullptr;   //!< the scene kept, its depth for the upscaler
+    CD3D12Texture *pMask = nullptr;                       //!< R8_UNORM
+    ComPtr<ID3D12Resource> pSceneColor, pSceneDepth;      //!< the scene's targets the table is of
+    int nTable = -1;
+    int nFrame = -1;                                      //!< the frame kept
+  };
+  SReactiveState m_Reactive;
   ICVar *m_pUpscalerVar = nullptr;          //!< d3d12_Upscaler
 
   //////////////////////////////////////////////////////////////////////////
@@ -2220,7 +2236,7 @@ public:
     ID3D12PipelineState *pPSO = nullptr;
     D3D12_GPU_VIRTUAL_ADDRESS nFrameCB = 0;
     D3D12_GPU_VIRTUAL_ADDRESS nDrawExt = 0;   //!< b3: the default block stays bound over a run of draws
-    D3D12_VERTEX_BUFFER_VIEW VB[4] = {};
+    D3D12_VERTEX_BUFFER_VIEW VB[5] = {};
     bool bDefaultStream = false;
     D3D_PRIMITIVE_TOPOLOGY eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
     D3D12_VIEWPORT Viewport = {};
@@ -2420,6 +2436,7 @@ public:
   static inline int CV_d3d12_UnderwaterBodies = 1;        //!< 1: the characters under the ocean (the fish) drawn last without the depth: the water looks past them (UnderwaterBody.h; 0: the frames before)
   static inline int CV_d3d12_SpriteSort = 2;              //!< 2: the particles back to front among the blended objects, 1: in one block before them, 0: that in the engine's order (SpriteOrder.h)
   static inline int CV_d3d12_DecalAddOpacity = 1;         //!< 1: TemplDecalAdd with a material opacity below 1 blended by its alpha times it (Draw3D.cpp; 0: added, the frames before)
+  static inline int CV_d3d12_UpscaleReactive = 1;         //!< 1: FSR 3.1 gets the blended surfaces as its reactive mask (Reactive.cpp; 0: none)
   static inline int CV_d3d12_UpscaleHdr = 1;              //!< with r_HDRRendering: 1 the upscaler gets the scene's light, tone mapped after it; 0 the
                                             //!< scene tone mapped at the render size (as up to step 259)
   static inline int CV_d3d12_AAQuality = 2;               //!< the anti-aliasing's (d3d12_AA, a string) quality, 0 (low) to 3 (ultra)

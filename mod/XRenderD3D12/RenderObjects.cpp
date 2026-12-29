@@ -271,10 +271,29 @@ CCObject *CScene::GetTempObject()
   {
     m_TempObjects.push_back(std::make_unique<CCObject>());
     m_TempObjects.back()->m_Id = (short)std::min(m_nTempUsed, MAX_SHORT_INDEX);
+    m_TempMeshes.push_back(nullptr);
   }
+  m_TempMeshes[m_nTempUsed] = nullptr;
   CCObject *pObj = m_TempObjects[m_nTempUsed++].get();
   pObj->Init();
   return pObj;
+}
+
+void CScene::SetMesh(const CCObject *pObj, const CLeafBuffer *pMesh)
+{
+  const int nId = pObj->m_Id;
+  if (nId < 0 || nId >= m_nTempUsed || m_TempObjects[nId].get() != pObj)
+    return;
+  m_TempMeshes[nId] = pMesh;
+  m_MeshPoses.Add(pMesh, pObj->m_Matrix.data);
+}
+
+const float *CScene::GetMatrixBefore(const CCObject *pObj) const
+{
+  const int nId = pObj->m_Id;
+  if (nId < 0 || nId >= m_nTempUsed || m_TempObjects[nId].get() != pObj || !m_TempMeshes[nId])
+    return nullptr;
+  return m_MeshPoses.Before(m_TempMeshes[nId], pObj->m_Matrix.data);
 }
 
 CCObject *CScene::GetPermanentObject(int nId)
@@ -382,6 +401,7 @@ void CScene::CheckNewFrame()
 
 void CScene::ResetFrameObjects()
 {
+  m_MeshPoses.NextFrame();
   m_nTempUsed = 0;
   if (CCObject::m_Waves.Num() > 1)
     CCObject::m_Waves.SetUse(1);

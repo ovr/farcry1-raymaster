@@ -105,6 +105,7 @@ set(XRENDERD3D12_SOURCES
     Scene.cpp
     Upscaler.h
     Upscale.cpp
+    Reactive.cpp
     UpscalerFsr.cpp
     UpscalerTaa.cpp
     D3D12Compute.h
@@ -112,6 +113,7 @@ set(XRENDERD3D12_SOURCES
     D3D12Barriers.h
     AmbientOcclusion.h
     ShadowTint.h
+    MeshPoses.h
     DisplayGamma.h
     BloomLevels.h
     AmbientOcclusion.cpp

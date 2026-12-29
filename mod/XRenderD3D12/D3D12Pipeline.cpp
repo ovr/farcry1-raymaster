@@ -278,6 +278,7 @@ namespace
   constexpr UINT DEFAULT_STREAM_SLOT = 1;
   constexpr UINT TEXCOORD1_STREAM_SLOT = 2;   //!< VERTEX_FORMAT_TEX2F
   constexpr UINT TANGENT_STREAM_SLOT = 3;     //!< SPipTangents
+  constexpr UINT PREVPOS_STREAM_SLOT = 4;     //!< the positions in the frame before (Geometry::GetPrevPositions)
 
   //! Where a vertex format keeps its attributes in slot 0; -1: from the default stream. nPos -1:
   //! the format is not drawn on its own.
@@ -372,7 +373,7 @@ namespace
   static_assert(sizeof(SPipelineKey) == 24, "SPipelineKey is hashed and compared as bytes");
 
   //! The most elements of an input layout.
-  constexpr int MAX_INPUT_ELEMENTS = 9;
+  constexpr int MAX_INPUT_ELEMENTS = 10;
 
   //! Fills pOut (MAX_INPUT_ELEMENTS at most) with the input layout of a vertex format and the extra
   //! streams nStreams (PIPELINE_STREAM_*); 0 when the format is not drawn on its own.
@@ -399,6 +400,10 @@ namespace
     };
 
     Add("POSITION", 0, Layout.PosFormat, 0, Layout.nPos);
+    if (nStreams & PIPELINE_STREAM_PREVPOS)
+      Add("PREVPOSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, PREVPOS_STREAM_SLOT, 0);
+    else
+      Add("PREVPOSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, Layout.nPos);
     AddOr("NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, Layout.nNormal, (int)offsetof(SDefaultStream, vNormal));
     // Vertex colours: bytes B, G, R, A, swapped back in the shader (Common.hlsli).
     AddOr("COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, Layout.nColor0, (int)offsetof(SDefaultStream, nColor0));

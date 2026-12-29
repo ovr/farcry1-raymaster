@@ -252,6 +252,7 @@ void CD3D12Renderer::ReleaseUpscaler()
     m_pDevice->SetSceneSize(0, 0, D3D12_BACKBUFFER_FORMAT);
   m_pUpscaler.reset();
   ReleaseSceneLightTargets();
+  ReleaseReactive();
   m_nUpscaleMode = -1;
   m_bUpscaleHdr = false;
   m_bUpscaling = false;
@@ -383,6 +384,7 @@ void CD3D12Renderer::UpscaleScene()
     m_pDevice->Require(m_Hdr.pExposureScale->m_pResource, READ);
 
   SUpscaleInputs In;
+  In.pReactive = MakeReactiveMask();
   In.pCmdList = m_pDevice->GetCmdList();
   In.pColor = pIn ? pIn->m_pResource : m_pDevice->GetSceneColor();
   In.pExposure = pLight ? m_Hdr.pExposureScale->m_pResource : nullptr;
@@ -515,7 +517,7 @@ void CD3D12Renderer::SetObjectMotion(SDrawConstants &dc, const CCObject *pObj, c
     return;
   }
   // A character is the same instance from frame to frame, a permanent object the same object;
-  // the temporary ones are handed out anew every frame.
+  // the temporary ones are handed out anew every frame (a car, a boat, a door: MeshPoses.h).
   const void *pKey = pObj->m_pCharInstance ? (const void *)pObj->m_pCharInstance : m_pScene->IsPermanent(pObj) ? (const void *)pObj : nullptr;
   if (pKey)
   {
@@ -533,6 +535,17 @@ void CD3D12Renderer::SetObjectMotion(SDrawConstants &dc, const CCObject *pObj, c
       memcpy(dc.mPrevWorldViewProj, Prev.data, sizeof(dc.mPrevWorldViewProj));
       return;
     }
+  }
+  else if (const float *pBefore = m_nUpscaledFrame == m_nFrames - 1 ? m_pScene->GetMatrixBefore(pObj) : nullptr)
+  {
+    Matrix44 Before;
+    memcpy(Before.data, pBefore, sizeof(Before.data));
+    if (m_pFrameDump)
+      fprintf(m_pFrameDump.get(), "moved since the frame before by (%.3f, %.3f, %.3f) m\n", World.data[12] - pBefore[12], World.data[13] - pBefore[13],
+              World.data[14] - pBefore[14]);
+    const Matrix44 Prev = Before * m_PrevViewProj;
+    memcpy(dc.mPrevWorldViewProj, Prev.data, sizeof(dc.mPrevWorldViewProj));
+    return;
   }
   SetStaticMotion(dc);
 }

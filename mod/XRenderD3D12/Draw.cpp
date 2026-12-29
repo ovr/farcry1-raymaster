@@ -190,7 +190,7 @@ void CD3D12Renderer::MakeFrameConstants(SFrameConstants &fc, bool bScene) const
 
 void CD3D12Renderer::DrawGeometry(const SPipelineKey &Key, const SDrawConstants &dc, D3D_PRIMITIVE_TOPOLOGY eTopology, const D3D12_VERTEX_BUFFER_VIEW &VB,
   const D3D12_INDEX_BUFFER_VIEW *pIB, uint32 nCount, uint32 nFirst, int nBaseVertex, const D3D12_VERTEX_BUFFER_VIEW *pTexCoord1,
-  const D3D12_VERTEX_BUFFER_VIEW *pTangents, uint32 nInstances)
+  const D3D12_VERTEX_BUFFER_VIEW *pTangents, uint32 nInstances, const D3D12_VERTEX_BUFFER_VIEW *pPrevPos)
 {
   if (!nCount || !nInstances || !m_pPipeline || !m_pUpload || !EnsureFrame())
     return;
@@ -255,6 +255,11 @@ void CD3D12Renderer::DrawGeometry(const SPipelineKey &Key, const SDrawConstants 
   FullKey.nStreams = (pTexCoord1 ? PIPELINE_STREAM_TEXCOORD1 : 0) | (pTangents ? PIPELINE_STREAM_TANGENTS : 0);
   if (bScene && FullKey.nTarget == 0)
     FullKey.nTarget = 3;
+  // The opaque draws into an upscaler's scene write the motion.
+  if (FullKey.nTarget != 3 || (FullKey.nState & (GS_BLSRC_MASK | GS_BLDST_MASK)))
+    pPrevPos = nullptr;
+  if (pPrevPos)
+    FullKey.nStreams |= PIPELINE_STREAM_PREVPOS;
   // The target in its format: the HDR target, an upscaler's HDR scene, the water's reflection and
   // the environment cubes with r_HDRRendering.
   if ((FullKey.nTarget == 0 || FullKey.nTarget == 3) && m_pDevice->GetTargetColorFormat() == D3D12_HDR_FORMAT)
@@ -357,6 +362,8 @@ void CD3D12Renderer::DrawGeometry(const SPipelineKey &Key, const SDrawConstants 
     SetVB(2, *pTexCoord1);
   if (pTangents)
     SetVB(3, *pTangents);
+  if (pPrevPos)
+    SetVB(4, *pPrevPos);
   if (eTopology != Set.eTopology)
   {
     pList->IASetPrimitiveTopology(eTopology);

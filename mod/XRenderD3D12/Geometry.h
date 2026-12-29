@@ -96,6 +96,11 @@ namespace Geometry
   //! container, for input slot 3, after its CheckUpdate. Empty when it has none for every vertex.
   std::optional<D3D12_VERTEX_BUFFER_VIEW> GetTangentStream(CLeafBuffer *pLB);
 
+  //! The positions (float3 first) in the frame before of the vertices of d (GetDraw of pLB), for input slot 4: the pose then
+  //! of the character pOwner, whose mesh the engine deforms on the CPU every frame; its positions now when it did not change
+  //! or was not drawn in that frame. Once for each draw that writes the motion.
+  D3D12_VERTEX_BUFFER_VIEW GetPrevPositions(CLeafBuffer *pLB, const SGeomDraw &d, const void *pOwner);
+
   //! Deletes every leaf buffer that is left (IRenderer::Release; the engine does not delete the
   //! terrain's). Call before CD3D12Upload::Shutdown.
   void Shutdown();
@@ -137,6 +142,8 @@ namespace GeometryImpl
   bool ReserveVertices(CVertexBuffer *pVB, int nStream, int nVerts);
   //! The data of a stream changed: its GPU copy is made again before the next draw.
   void Invalidate(SVertexStream &Stream);
+  //! Before the vertices of pVB are written: the pose drawn in the frame before is kept (Geometry::GetPrevPositions).
+  void KeepPose(CVertexBuffer *pVB);
 
   //! An index stream with nInds indices (pSrc copied when not NULL, else zeroes kept).
   void SetIndices(SVertexStream &Stream, const ushort *pSrc, int nInds);

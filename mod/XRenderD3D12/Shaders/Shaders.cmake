@@ -157,6 +157,8 @@ xrender_d3d12_shader(TaaResolve_CS Taa.hlsl cs_6_0 CSMain XR_TAA_RESOLVE)
 set(XRENDERD3D12_SHADER_INCLUDES "${XRENDERD3D12_CAS_DIR}")
 xrender_d3d12_shader(TaaSharpen_CS Taa.hlsl cs_6_0 CSMain)
 set(XRENDERD3D12_SHADER_INCLUDES "")
+# The upscaler's reactive mask (d3d12_UpscaleReactive, Reactive.cpp).
+xrender_d3d12_shader(Reactive_CS Reactive.hlsl cs_6_0 CSMain)
 # MSAA (d3d12_AA msaa2, msaa4, msaa8, Msaa.cpp, Msaa.hlsli): the HDR light's and the depth's resolve.
 xrender_d3d12_shader(MsaaResolve_VS Msaa.hlsl vs_6_0 VSMain)
 xrender_d3d12_shader(MsaaColor_PS Msaa.hlsl ps_6_0 PSColor)

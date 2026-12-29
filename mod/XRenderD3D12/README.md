@@ -59,8 +59,16 @@ not in the repository.
     the scene's depth buffer at its size (bound after them, they took the back buffer's, empty
     with an upscaler, and did nothing).
   - Motion comes from the previous frame's camera for static geometry and the water's surface, and
-    from the previous world matrix of a character instance or a permanent object. The weapon
-    (`FOB_NEAREST`) has none.
+    from the previous world matrix of what moves: a character instance, a permanent object, and the static geometry of an
+    entity (a car, a boat, a door, a gun in a hand), which the engine gives a new temporary object every frame without
+    saying whose it is: found again by its mesh at the nearest place of the frame before that nothing stands at now, at
+    most 5 m off (`MeshPoses.h`). A character's limbs move with its pose: the
+    engine deforms its mesh on the CPU, and the positions the frame before drew go to the vertex shader beside the new ones
+    (`Geometry::GetPrevPositions`). The weapon (`FOB_NEAREST`) has
+    none.
+  - FSR 3.1 gets a reactive mask (`d3d12_UpscaleReactive`, 1; `Reactive.cpp`): how much of a pixel the smoke, the fire and
+    the flashes are, which write no motion: what changed in the scene since the frame's first particles, the water aside.
+    FSR 4 and TAA get none.
   - The history is reset after a frame without the main view, a camera jump of more than 5 m, a
     field of view change of more than 10 degrees, a cut to another shot, and a new mode.
   - A cut (`d3d12_CutReset` 1, `CameraCut.h`, step 332) is a camera that moved more than 4 m or

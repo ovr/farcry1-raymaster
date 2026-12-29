@@ -52,6 +52,8 @@ void CD3D12Renderer::UpdateBuffer(CVertexBuffer *dest, const void *src, int vert
     return;
   const int nStream = Type == VSF_TANGENTS ? VSF_TANGENTS : VSF_GENERAL;
   SVertexStream &s = dest->m_VS[nStream];
+  if (nStream == VSF_GENERAL && (src || !bUnLock))
+    GeometryImpl::KeepPose(dest);
   if (src)
   {
     // vertexcount vertices of the stream's layout from vertex nOffs on.

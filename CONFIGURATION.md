@@ -290,6 +290,7 @@ Details: [Device removal (DRED)](mod/XRenderD3D12/README.md#device-removal-dred)
 | `d3d12_VolumetricLightCover` | `1` |  | The blended draws within 2 m of the camera cover the volumetric light behind them as they cover the scene (the fade to black of Training's first cut scene darkens the sunbeam through the cave's roof, with the path tracer or the sun by rays); 0 the light scattered over them |
 | `d3d12_StaticCasters` | `1` |  | The palms and the other static casters shadow the terrain everywhere |
 | `d3d12_UnderwaterBodies` | `1` |  | The fish under the ocean drawn last without the depth: no shore foam in their shape over the water |
+| `d3d12_UpscaleReactive` | `1` | yes | FSR 3.1 is told where smoke, fire and flashes are: no trails behind them |
 | `d3d12_UpscaleHdr` | `1` | yes | With HDR, the upscaler gets the scene's light before the tone map |
 | `d3d12_WaterDeferred` | `1` |  | The ocean's grid shaded once a pixel |
 | `d3d12_WaterGeometry` | `1` |  | The ocean drawn as a grid raised to the waves' height |
