@@ -2228,6 +2228,8 @@ int CD3D12Device::BeginOcclusion()
   int &n = m_nOcclusions[m_nFrameSlot];
   if (!m_bInFrame || !m_pOcclusion || n >= OCCLUSION_QUERIES)
     return -1;
+  // The first draw with rays closes the list for it, which removes the device where a query is open.
+  WaitAsyncCompute();
   m_pCmdList->BeginQuery(m_pOcclusion.Get(), D3D12_QUERY_TYPE_OCCLUSION, m_nFrameSlot * OCCLUSION_QUERIES + n);
   return n++;
 }

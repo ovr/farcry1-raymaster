@@ -39,6 +39,7 @@ set(XRENDERD3D12_SOURCES
     Wake.cpp
     WakeBodies.h
     OceanGrid.cpp
+    OceanSight.h
     OceanGrid.h
     Underwater.cpp
     UnderwaterLight.h

@@ -17,6 +17,7 @@
 #include "TestFramework.h"
 #include "GpuHarness.h"
 #include "OceanSpectrum.h"
+#include "OceanSight.h"
 
 #include "Test_OceanRows.h"
 #include "Test_OceanColumns.h"
@@ -254,6 +255,35 @@ namespace
 // Why: the sea's heights are the integral of its spectrum and its peak sets the long waves' length; JONSWAP's shape
 // with gamma 1 is Pierson and Moskowitz's, whose integral is alpha g^2 / (5 wp^4); the spreading over the directions
 // must neither add nor lose any of it.
+XR_TEST(Ocean_Sight)
+{
+  // Seen: made every frame. Hidden: after 3 counts of none one frame in 8, and every frame again from the first count of any.
+  SOceanSight s;
+  int nMade = 0;
+  for (int f = 0; f < 20; f++)
+    nMade += !s.Keep(f, false);
+  CHECK(nMade == 20);
+  nMade = 0;
+  int nLast = 19, nLongest = 0;
+  for (int f = 20; f < 120; f++)
+    if (!s.Keep(f, true))
+    {
+      nMade++;
+      nLongest = std::max(nLongest, f - nLast);
+      nLast = f;
+    }
+  CHECK(nMade >= 12 && nMade <= 16);
+  CHECK(nLongest <= SOceanSight::MAKE_EVERY);
+  CHECK(!s.Keep(120, false));
+  CHECK(!s.Keep(121, true));
+  CHECK(!s.Keep(122, true));
+  CHECK(s.Keep(123, true));
+  // None made yet.
+  SOceanSight n;
+  n.nUnseen = 10;
+  CHECK(!n.Keep(5, true));
+}
+
 XR_TEST(Ocean_Jonswap)
 {
   for (double U : { 3.0, 5.0, 10.0 })

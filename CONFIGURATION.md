@@ -293,6 +293,7 @@ Details: [Device removal (DRED)](mod/XRenderD3D12/README.md#device-removal-dred)
 | `d3d12_UnderwaterBodies` | `1` |  | The fish under the ocean drawn last without the depth: no shore foam in their shape over the water |
 | `d3d12_UpscaleReactive` | `1` | yes | FSR 3.1 is told where smoke, fire and flashes are: no trails behind them |
 | `d3d12_UpscaleHdr` | `1` | yes | With HDR, the upscaler gets the scene's light before the tone map |
+| `d3d12_WaterSkipUnseen` | `1` |  | An ocean the scene hides has its waves made one frame in 8 |
 | `d3d12_WaterDeferred` | `1` |  | The ocean's grid shaded once a pixel |
 | `d3d12_WaterGeometry` | `1` |  | The ocean drawn as a grid raised to the waves' height |
 | `d3d12_WaterUnder` | `1` |  | The light in the water with the camera under the ocean's surface |
